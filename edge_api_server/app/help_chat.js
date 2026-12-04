@@ -19,7 +19,7 @@
   function remember(){try{if(position)sessionStorage.setItem(key,JSON.stringify(position));else sessionStorage.removeItem(key);}catch(_) {}}
   function resetPosition(){position=null;remember();place();}
   function message(text,user,reply){
-    var box=el('div',log,'rh-message'+(user?' rh-user':''));el('span',box,'rh-label',user?'나':reply&&reply.mode==='llm'?'로컬 LLM · 도움말 기반 안내':'기본 도움말');el('span',box,'',text);
+    var box=el('div',log,'rh-message'+(user?' rh-user':''));if(!user)el('span',box,'rh-label',reply&&reply.mode==='llm'?'로컬 LLM · 도움말 기반 안내':'기본 도움말');el('span',box,'',text);
     if(reply&&Array.isArray(reply.sources))reply.sources.slice(0,4).forEach(function(source){
       if(!source||typeof source.title!=='string'||typeof source.text!=='string')return;
       var details=el('details',box,'rh-sources');el('summary',details,'','참고: '+source.title);el('p',details,'',source.text);
