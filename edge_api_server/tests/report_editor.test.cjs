@@ -8,7 +8,7 @@ const {execFileSync}=require('node:child_process');
 const clone=x=>JSON.parse(JSON.stringify(x));
 const script=['xrd_workbench/web/shared/pptx_password.js','file_save.js','request_filters.js','request_picker.js','report_split.js','report_editor_icons.js','report_page_sidebar.js','report_cell_editor.js','report_direct_editor.js','report_canvas_editor.js','report_ppt_templates.js','report_saved_graphs.js','report_condition_options.js','xrd_workbench/web/shared/mail_editor_icons.js','xrd_workbench/web/shared/mail_table_editor.js','xrd_workbench/web/shared/mail_address_book.js','xrd_workbench/web/shared/mail_template_context.js','xrd_workbench/web/shared/mail_templates.js','xrd_workbench/web/shared/mail_editor.js','report_editor.js'].map(name=>fs.readFileSync(path.join(__dirname,'../app',name),'utf8')).join('\n');
 const template=fs.readFileSync(path.join(__dirname,'../app/report_editor.html'),'utf8');
-function setup(t,kind='ftir',identity='',conditionScenario=null) {
+function setup(t,kind='ftir',identity='',conditionScenario=null,spectrumScenario=null) {
   const prefix='/api/v1/'+kind+'/report/jobs',posts=[],gets=[],timers=new Map(); let timerId=0;
   let doc={title:'Report',completionDate:'2026-10-15',variables:[],transfer:{requestNumber:'',limsExperimentCode:'',equipmentCode:'',operatorId:''},
     sections:[{sectionId:'summary',heading:'분석 결과 요약',paragraphs:['AI 초안'],bullets:[],columns:null,rows:null,source:'llm'},
@@ -35,11 +35,12 @@ function setup(t,kind='ftir',identity='',conditionScenario=null) {
           {id:'summary',title:'요약',regions:[{refs:['section/summary/paragraphs/0'],x:.1,y:.3,w:.7,h:.4}]},
           {id:'conditions',title:'조건',regions:[{refs:['section/experiment_conditions/rows/0/2'],x:.5,y:.3,w:.3,h:.2,empty:true}]}];
         if(conditionScenario&&conditionScenario.regions)pages[2].regions=conditionScenario.regions;
+        if(spectrumScenario)pages=pages.concat(spectrumScenario.map(p=>({...p,regions:[]})));
         const edits=doc.pageEdits||{added:[],hidden:[]};
         for(const item of edits.added) pages.splice(pages.findIndex(p=>p.id===item.after)+1,0,{id:item.id,title:item.title,
           regions:[{refs:['page/'+item.id+'/title'],x:.1,y:.1,w:.8,h:.1},{refs:['page/'+item.id+'/body'],x:.1,y:.3,w:.8,h:.5}]});
         if(edits.order&&edits.order.length)pages.sort((a,b)=>edits.order.indexOf(a.id)-edits.order.indexOf(b.id));
-        result={ratio:16/9,pageEditing:true,canvasEditing:true,pages:pages.filter(p=>!edits.hidden.includes(p.id))};
+        result={ratio:16/9,pageEditing:true,canvasEditing:true,spectrumPages:spectrumScenario||[],pages:pages.filter(p=>!edits.hidden.includes(p.id))};
       }
       else if(this.url.endsWith('/pptx-password')) result={protection:{hashData:'verifier-only',saltData:'salt'}};
       else if(this.url.endsWith('/revisions')) {
@@ -623,4 +624,17 @@ for(const kind of ['ftir','raman','tem']) test(kind+' maps only the selected AX 
   assert.equal(h.field('실험코드').value,'');assert.equal(h.q('request-detail').hidden,true);
   h.lookup([{requestNumber:'2022T00793',testMethodCode:'A11111',experimentCode:'A11111'}]);h.q('request-load').click();h.q('request-result-0').click();
   assert.equal(h.field('실험코드').value,'');assert.match(h.q('request-info').textContent,/전송용 시험방법코드가 제공되지/);
+});
+
+
+test('TEM spectrum controls batch select, preserve open panel and leave other pages intact',t=>{
+ const h=setup(t,'tem','',null,[{id:'tem-slide4',title:'Nb <Point> · Spectrum 1'},{id:'tem-slide5',title:'Nb Point · Spectrum 2'}]);
+ const box=()=>h.q('tem-spectrum-pages'), checks=()=>[...box().querySelectorAll('input')];box().open=true;
+ assert.equal(checks().length,2);assert.equal(box().querySelector('Point'),null);
+ box().querySelectorAll('button')[1].click();assert(checks().every(c=>!c.checked));h.tick();
+ assert.equal(h.q('edit-page').options.length,3);assert(box().open);
+ checks()[1].click();h.tick();assert.equal(h.q('edit-page').options.length,4);
+ assert.deepEqual(h.posts.filter(p=>p.url.endsWith('/revisions')).at(-1).body.pageEdits.hidden,['tem-slide4']);
+ box().querySelectorAll('button')[0].click();h.tick();assert.equal(h.q('edit-page').options.length,5);
+ assert(checks().every(c=>c.checked));assert(box().open);
 });

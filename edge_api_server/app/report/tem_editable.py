@@ -167,6 +167,27 @@ def inspect_pptx(path, *, trace_fields=None):
     return sections, {"ratio": width / height, "pages": pages}, bindings
 
 
+def spectrum_pages(path):
+    result = []
+    with ZipFile(path) as archive:
+        for name in _slides(archive):
+            slide = ET.fromstring(archive.read(name))
+            marker = slide.find("p:cSld", NS).get("name", "")
+            title = marker.removeprefix("rist-spectrum-detail:") if marker.startswith("rist-spectrum-detail:") else ""
+            if not title:
+                # Older reports have no marker: require a one-spectrum composition
+                # table AND the generated Spectrum title (not an overview table).
+                tables = slide.findall(".//a:tbl", NS)
+                labels = [_text(t.findall("a:tr", NS)[2].find("a:tc/a:txBody", NS)).strip()
+                          for t in tables if len(t.findall("a:tr", NS)) == 3 and
+                          "spectrum" in _text(t.findall("a:tr", NS)[1].find("a:tc/a:txBody", NS)).lower()]
+                title = next((_text(b) for b in slide.findall(".//p:txBody", NS)
+                              if "EDS" in _text(b) and any(label and _text(b).rstrip(" ]").endswith("_" + label) for label in labels)), "")
+            if title:
+                result.append(dict(id="tem-" + Path(name).stem, title=title))
+    return result
+
+
 def _region(x, y, w, h, width, height, refs, empty):
     left, top = max(0, x), max(0, y)
     return dict(x=left / width, y=top / height, w=max(0, min(width, x+w)-left) / width,

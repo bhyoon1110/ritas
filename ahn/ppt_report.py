@@ -1217,69 +1217,67 @@ def _is_point_spectrum_table(table: list[list[str]]) -> bool:
     )
 
 
+def _point_header(value: str) -> str:
+    return "".join(c for c in str(value).casefold() if c.isalnum() or c == "%")
+
+
 def _point_table_unit(table: list[list[str]]) -> str:
-    if not table or not table[0]:
-        return ""
-    unit = str(table[0][-1]).strip()
-    return unit if unit.lower() in {"at%", "wt%"} else ""
+    return next((str(v).strip() for v in (table[0] if table else [])
+                 if _point_header(v) in {"at%", "wt%"}), "")
+
+
+def _point_table_indices(table: list[list[str]]) -> list[int]:
+    # Unit headers in older Oxford exports sit above project-path values.
+    # Keep the numeric Total column, but never report filesystem metadata.
+    return [i for i, value in enumerate(table[0] if table else [])
+            if _point_header(value) not in {"projectpath", "at%", "wt%"}]
 
 
 def _point_table_value_width(table: list[list[str]]) -> int:
-    if not table or not table[0]:
-        return 0
-    header = [str(value).strip() for value in table[0]]
-    width = len(header)
-    if width >= 2 and header[-2].lower() == "total" and header[-1].lower() in {"at%", "wt%"}:
-        return width - 2
-    if width >= 1 and header[-1].lower() == "total":
-        return width - 1
-    return width
+    return len(_point_table_indices(table))
 
 
-def _normalized_point_composition_rows(
-    table: list[list[str]],
-    *,
-    body_index: int | None = None,
-) -> list[list[str]]:
+def _normalized_point_composition_rows(table: list[list[str]], *, body_index: int | None = None) -> list[list[str]]:
     if not _is_point_spectrum_table(table):
         return []
-    width = _point_table_value_width(table)
-    if width <= 0:
+    indices = _point_table_indices(table)
+    if not indices:
         return []
-    unit = _point_table_unit(table)
-    header = [str(value) for value in table[0][:width]]
     source_rows = table[1:]
     if body_index is not None:
-        if body_index < 0 or body_index >= len(source_rows):
+        source_rows = source_rows[body_index:body_index + 1] if body_index >= 0 else []
+        if not source_rows:
             return []
-        source_rows = source_rows[body_index:body_index + 1]
-    rows = [[unit or "Composition"] + [""] * (width - 1), header]
-    for row in source_rows:
-        rows.append([str(row[index]) if index < len(row) else "" for index in range(width)])
+    rows = [[_point_table_unit(table) or "Composition"] + [""] * (len(indices) - 1)]
+    for row in [table[0], *source_rows]:
+        rows.append([" ".join(str(row[i]).split()) if i < len(row) else "" for i in indices])
     return rows
 
 
+def _point_text_units(text: str) -> float:
+    return sum(1.0 if ord(c) > 127 else .32 if c in " .,:;ilI" else .65 for c in text)
+
+
 def _point_table_font_size(rows: list[list[str]], *, detail: bool = False) -> int:
-    cols = max((len(row) for row in rows), default=0)
-    if detail:
-        return 10 if cols > 9 else 11
-    return 10
+    return 11 if detail and max(map(len, rows), default=0) <= 9 else 10
 
 
 def _point_table_column_widths(width: int, rows: list[list[str]]) -> list[int] | None:
-    cols = max((len(row) for row in rows), default=0)
+    cols = max(map(len, rows), default=0)
     if cols <= 1:
         return None
-    first_col = Inches(1.38 if cols > 9 else 1.28)
-    first_col = min(int(first_col), int(width * 0.36))
-    min_first_col = int(Inches(1.08))
-    if width - first_col < (cols - 1) * Inches(0.22):
-        first_col = max(min_first_col, int(width * 0.28))
-    remaining = max(1, width - first_col)
-    other_col = int(remaining / (cols - 1))
-    extra = int(remaining - (other_col * (cols - 1)))
-    widths = [int(first_col)]
-    widths.extend(other_col + (1 if col_index < extra else 0) for col_index in range(cols - 1))
+    data = rows[1:] if rows and len(rows) > 1 and all(not v for v in rows[0][1:]) else rows
+    needs = [max((_point_text_units(str(r[c])) for r in data if c < len(r)), default=0) * 10 + 4.32 for c in range(cols)]
+    needs[0] = max(92.16, needs[0])
+    needs = [max(18, n) for n in needs]
+    available = width / 12700
+    if sum(needs) < available:
+        extra = (available - sum(needs)) / max(1, cols - 1)
+        needs = [needs[0]] + [n + extra for n in needs[1:]]
+    scale = width / sum(needs)
+    widths = [int(n * scale) for n in needs]
+    for i in range(width - sum(widths)):
+        widths[(i + 1) % cols] += 1
     return widths
 
 
@@ -1361,6 +1359,19 @@ def _add_point_composition_table(
         header_cell = table_shape.table.cell(0, 0)
         header_cell.merge(table_shape.table.cell(0, cols - 1))
         _restyle_merged_header(header_cell, rows[0][0], font_size)
+    # Do not allow PowerPoint/LibreOffice to grow rows when a value wraps.
+    # Fit every cell to its allocated width without changing the source values.
+    for r, row in enumerate(table_shape.table.rows):
+        for c, cell in enumerate(row.cells):
+            cell.text_frame.word_wrap = False
+            units = _point_text_units(cell.text)
+            available = (table_slot[2] if r == 0 else table_shape.table.columns[c].width) / 12700 - 4.32
+            size = max(1, min(font_size, available / max(1, units), row.height / 12700 - 2.88))
+            for paragraph in cell.text_frame.paragraphs:
+                paragraph.space_before = Pt(0)
+                paragraph.space_after = Pt(0)
+                for run in paragraph.runs:
+                    run.font.size = Pt(size)
     return table_shape
 
 
@@ -1426,6 +1437,7 @@ def _add_eds_point_detail_slide(
     tmp_dir: Path,
 ) -> None:
     slide = _add_eds_slide(prs, template, "eds_line_first", f"{title}_{spectrum_label}")
+    slide._element.cSld.set("name", "rist-spectrum-detail:" + title + " · " + spectrum_label)
     if first_image:
         _add_cover_picture(slide, first_image, *_eds_point_anchor_slot(), tmp_dir)
     slots = _eds_table_slots(len(point_tables), _eds_point_table_area())
@@ -1520,6 +1532,9 @@ def _build_eds(prs, template: AhnTemplate | None, data: dict[str, Any], input_ro
         if not images and not tables:
             detail = "; ".join(extracted.diagnostics)
             raise ValueError(f"{report['path']}: DOCX에서 보고서에 사용할 이미지 또는 표를 찾지 못했습니다. {detail}")
+        if not images and analysis_type == "POINT" and _valid_point_tables(tables):
+            _add_eds_point_pages(prs, template, title, [], tables, tmp_dir)
+            continue
         if not images:
             for index in range(0, len(tables), 2):
                 _add_eds_tables_slide(prs, template, title, images, tables[index:index + 2], tmp_dir)

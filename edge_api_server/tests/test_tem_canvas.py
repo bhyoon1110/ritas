@@ -175,3 +175,53 @@ def test_pre_upgrade_job_without_base_keeps_text_and_can_restore(report):
     url,job=revise(h,h.url,model)
     assert tem_canvas.base_path(job).is_file()
     assert h.client.get(url+'/edit-layout').json()['pageEditing']
+
+
+def test_spectrum_selection_catalog_retains_hidden_detail_pages(report):
+    from pptx import Presentation
+    from pptx.util import Inches
+    h=report
+    prs=Presentation(tem_canvas.base_path(h.job))
+    for index in range(3):
+        slide=prs.slides.add_slide(prs.slides[0].slide_layout)
+        slide.element.cSld.set("name", "rist-spectrum-detail:Nb Point · Spectrum " + str(index+1))
+        slide.shapes.add_textbox(Inches(1),Inches(1),Inches(4),Inches(1)).text="Spectrum " + str(index+1)
+    prs.save(h.job.pptx_path)
+    tem_canvas.base_path(h.job).unlink()
+    tem_report_editor.prepare_review(h.job,h.job.manifest)
+    model=h.client.get(h.url+'/editor-data').json()['document']
+    catalog=h.client.get(h.url+'/edit-layout').json()['spectrumPages']
+    assert len(catalog)==3
+    ids=[p['id'] for p in catalog]
+    model['pageEdits']['hidden']=ids
+    url,job=revise(h,h.url,model)
+    actual=h.client.get(url+'/edit-layout').json()
+    assert actual['spectrumPages']==catalog
+    assert not set(ids)&{p['id'] for p in actual['pages']}
+    with ZipFile(job.package_path) as package:
+        with ZipFile(BytesIO(package.read('tem-report.pptx'))) as ppt:
+            assert len(tem_editable._slides(ppt))==4
+    model=h.client.get(url+'/editor-data').json()['document']
+    model['pageEdits']['hidden']=ids[1:]
+    restored_url,restored=revise(h,url,model)
+    layout=h.client.get(restored_url+'/edit-layout').json()
+    assert layout['spectrumPages']==catalog
+    assert ids[0] in {p['id'] for p in layout['pages']}
+    assert len(layout['pages'])==5
+    # Subsequent revisions keep the selection and immutable source.
+    unchanged=h.client.get(restored_url+'/editor-data').json()['document']
+    again,_=revise(h,restored_url,unchanged)
+    assert h.client.get(again+'/edit-layout').json()['spectrumPages']==catalog
+
+
+def test_legacy_numeric_spectrum_titles_are_detected_without_summary_false_positive(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from ahn.ppt_report import _add_point_composition_table
+    prs=Presentation()
+    for title in ['STEM EDS 분석결과 : [Sample Point]', 'STEM EDS 분석결과 : [Sample Point_1]']:
+        slide=prs.slides.add_slide(prs.slide_layouts[6])
+        slide.shapes.add_textbox(Inches(.2),Inches(.2),Inches(8),Inches(.5)).text=title
+        _add_point_composition_table(slide,[['Spectrum Label','Fe','Total'],['1','100.00','100.00']],(Inches(1),Inches(1),Inches(5),Inches(2)),body_index=0)
+    path=tmp_path/'old.pptx';prs.save(path)
+    assert [p['id'] for p in tem_editable.spectrum_pages(path)]==['tem-slide2']

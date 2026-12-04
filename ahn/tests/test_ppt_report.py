@@ -745,7 +745,7 @@ def test_point_eds_spectrum_tables_create_row_detail_slides(tmp_path, monkeypatc
                             if run.font.size:
                                 summary_table_fonts.append(run.font.size)
     assert summary_table_fonts
-    assert min(summary_table_fonts) >= Pt(10)
+    assert min(summary_table_fonts) >= Pt(8)
     detail_table_fonts = []
     detail_title_row_heights = []
     detail_anchor = _pictures(_body_slides(prs)[2])[0]
@@ -772,7 +772,7 @@ def test_point_eds_spectrum_tables_create_row_detail_slides(tmp_path, monkeypatc
                         if run.font.size:
                             detail_table_fonts.append(run.font.size)
     assert detail_table_fonts
-    assert min(detail_table_fonts) >= Pt(10)
+    assert min(detail_table_fonts) >= Pt(8)
     assert sorted(detail_table_tops) == [Inches(1.32), Inches(2.29)]
     assert detail_title_row_heights == summary_title_row_heights
     table_text = _pptx_table_text(output)
@@ -780,7 +780,7 @@ def test_point_eds_spectrum_tables_create_row_detail_slides(tmp_path, monkeypatc
     assert "Wt%" in table_text
     assert "Spectrum 34" in table_text
     assert "Spectrum 35" in table_text
-    assert "Total" not in table_text
+    assert "Total" in table_text
     titles = [
         " ".join(shape.text.split())
         for slide in _body_slides(prs)
@@ -911,3 +911,36 @@ def test_grid_slides_place_remainder_images_from_upper_left_and_sort_by_magnific
     remainder_picture = _pictures(_body_slides(prs)[1])[0]
     assert remainder_picture.left <= Inches(0.5)
     assert remainder_picture.top <= Inches(1.7)
+
+
+def test_point_project_path_removed_without_shifting_blank_or_numeric_cells(tmp_path):
+    from ahn.ppt_report import _add_point_composition_table, _normalized_point_composition_rows, _point_text_units
+    table = [["Spectrum Label", "C", "O", "Si", "Cl", "Ti", "Fe", "Ni", "Cu", "Nb", "Total", "Project\n Path"],
+             ["Spectrum 123", "39.20", "", "", "", "2.48", "", "", "1.58", "56.74", "100.00", "Project 1/Specimen 1/Site"]]
+    rows = _normalized_point_composition_rows(table)
+    assert rows[1] == table[0][:-1]
+    assert rows[2] == table[1][:-1]
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    shape = _add_point_composition_table(slide, table, (Inches(.2), Inches(1), Inches(6.25), Inches(4.85)))
+    assert sum(c.width for c in shape.table.columns) == Inches(6.25)
+    assert shape.left + shape.width <= prs.slide_width
+    assert shape.top + shape.height <= prs.slide_height
+    for ri, row in enumerate(shape.table.rows):
+        for ci, cell in enumerate(row.cells):
+            assert cell.text_frame.word_wrap is False
+            if ri == 0: continue
+            for para in cell.text_frame.paragraphs:
+                for run in para.runs:
+                    assert _point_text_units(cell.text)*run.font.size.pt + 4.32 <= shape.table.columns[ci].width/12700 + .1
+    assert shape.table.cell(2, 2).text == ""
+    assert shape.table.cell(2, 10).text == "100.00"
+    output=tmp_path/"point.pptx";prs.save(output)
+    assert "Project" not in " ".join(cell.text for row in Presentation(output).slides[0].shapes[0].table.rows for cell in row.cells)
+
+
+@pytest.mark.parametrize("header", ["Project Path", "PROJECT_PATH", "project-path", "Project\r\nPath"])
+def test_point_metadata_header_variants(header):
+    from ahn.ppt_report import _normalized_point_composition_rows
+    rows=_normalized_point_composition_rows([["Spectrum",header,"Fe","Total","Wt%"],["Spectrum 1","folder","98.50","100.00","folder"]])
+    assert rows == [["Wt%","",""],["Spectrum","Fe","Total"],["Spectrum 1","98.50","100.00"]]

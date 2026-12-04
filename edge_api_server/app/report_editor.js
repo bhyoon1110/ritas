@@ -39,6 +39,7 @@
   var pptTemplates = null, pptLayout = null;
   var pageEdits = {hidden:[],added:[]}, pageFields = [], pageBox = null, pageEditing = false, structureDirty = false, layoutReady = false, layoutStructure = "";
   var deletedPageGroups=[];
+  var spectrumChoices = [], spectrumBox = null, spectrumControls = [], spectrumCount = null;
   var labels = {requestNumber:"의뢰번호",limsExperimentCode:"실험코드",equipmentCode:"실험장비",operatorId:"실험자"};
   var direct = new window.RistDirectEditor({
     editing:cellActivity,
@@ -50,6 +51,7 @@
     onSelection:pageAvailability,onMoveSelection:moveSelectedPages,
     onLayout:function (value) {
       pptLayout = value;
+      spectrumOptions(value);
       pageEditing = value.pageEditing === true;
       document.getElementById("page-actions").hidden = !pageEditing;
       document.getElementById("page-selection-help").hidden = !pageEditing;
@@ -192,8 +194,51 @@
     document.getElementById("page-up").disabled=blocked||!selected.length||ids.indexOf(selected[0])<=0;
     document.getElementById("page-down").disabled=blocked||!selected.length||ids.indexOf(selected[selected.length-1])>=ids.length-1;
     if(direct)direct.sidebarLock(blocked,sending);
+    spectrumControls.forEach(function(control){
+      control.disabled = !layoutReady || busy || sending || !!activeRevision;
+      if(control.type === "checkbox")control.checked = pageEdits.hidden.indexOf(control.getAttribute("data-spectrum-id")) < 0;
+    });
+    if(spectrumCount)spectrumCount.textContent = spectrumChoices.filter(function(p){return pageEdits.hidden.indexOf(p.id)<0;}).length + " / " + spectrumChoices.length + "개 포함";
   }
   [["page-add","add","페이지 추가"],["page-delete","trash","선택한 페이지 삭제"],["page-restore","undo","최근 삭제 취소"],["page-up","up","선택한 페이지 위로"],["page-down","down","선택한 페이지 아래로"]].forEach(function(item){window.RistReportIcons(document.getElementById(item[0]),item[1],item[2]);});
+  function spectrumOptions(value) {
+    if (project !== "TEM") return;
+    spectrumChoices = value.spectrumPages || [];
+    var wasOpen = !!(spectrumBox && spectrumBox.open), scroll = spectrumBox && spectrumBox.querySelector(".spectrum-options");
+    var scrollTop = scroll ? scroll.scrollTop : 0;
+    if (spectrumBox) spectrumBox.parentNode.removeChild(spectrumBox);
+    spectrumControls = []; spectrumCount = null; spectrumBox = null;
+    if (!spectrumChoices.length) return;
+    var workspace = document.querySelector(".preview-workspace");
+    spectrumBox = document.createElement("details"); spectrumBox.id = "tem-spectrum-pages"; spectrumBox.open = wasOpen;
+    workspace.parentNode.insertBefore(spectrumBox,workspace);
+    element("summary",spectrumBox,"Spectrum 개별 장표 선택");
+    element("p",spectrumBox,"전체 조성표는 유지하고, Spectrum별 상세 장표만 선택합니다. 선택은 미리보기와 최종 PPT·PDF·ZIP에 자동 반영됩니다.").className="muted";
+    var actions=element("div",spectrumBox);actions.className="actions";
+    function apply(ids,include) {
+      if(!layoutReady||busy||sending||activeRevision)return;
+      var hidden=pageEdits.hidden.filter(function(id){return ids.indexOf(id)<0;});
+      if(!include)hidden=hidden.concat(ids);
+      var visible=direct.pageIds().filter(function(id){return hidden.indexOf(id)<0;}).length;
+      visible+=ids.filter(function(id){return direct.pageIds().indexOf(id)<0&&hidden.indexOf(id)<0;}).length;
+      if(visible<1||visible>200){message("보고서는 1~200페이지를 유지해야 합니다. 필요한 Spectrum만 선택하세요.",true);pageAvailability();return;}
+      pageEdits.hidden=hidden;pageChanged();
+    }
+    [["전체 포함",true],["전체 제외",false]].forEach(function(item){
+      var button=element("button",actions,item[0]);button.type="button";
+      button.onclick=function(){apply(spectrumChoices.map(function(p){return p.id;}),item[1]);};spectrumControls.push(button);
+    });
+    spectrumCount=element("span",actions);spectrumCount.setAttribute("role","status");
+    var list=element("div",spectrumBox);list.className="spectrum-options";list.style.maxHeight="220px";list.style.overflowY="auto";
+    spectrumChoices.forEach(function(page){
+      var label=element("label",list);label.style.display="flex";label.style.alignItems="center";
+      var input=element("input",label);input.type="checkbox";input.style.width="auto";input.style.flex="0 0 auto";input.style.margin="0 8px 0 0";
+      input.setAttribute("data-spectrum-id",page.id);input.checked=pageEdits.hidden.indexOf(page.id)<0;
+      element("span",label,page.title).style.overflowWrap="break-word";
+      input.onchange=function(){apply([page.id],input.checked);};spectrumControls.push(input);
+    });
+    list.scrollTop=scrollTop;
+  }
   function ensurePageOrder() {
     var order=(pageEdits.order||[]).slice(),previous=null;
     direct.pageIds().forEach(function(id){

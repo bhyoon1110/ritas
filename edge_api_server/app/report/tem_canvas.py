@@ -268,5 +268,5 @@ def layout(job, model):
                     page['regions'].append({k: item[k] for k in ('x','y','w','h')} |
                         dict(refs=['page/'+payload['pageId']+'/'+key], empty=not item['text'].strip()))
             page['title'] = next((item['text'] for _,item in entries if item['name']=='Slide title'), '추가 페이지')
-    result.update(pageEditing=True, canvasEditing=True)
+    result.update(pageEditing=True, canvasEditing=True, spectrumPages=tem.spectrum_pages(base_path(job)))
     return result
