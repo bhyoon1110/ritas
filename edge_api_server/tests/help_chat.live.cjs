@@ -1,7 +1,9 @@
 // Optional live-model regression. Use only an isolated loopback preview server.
 // Expected source checks do not replace reading the returned answers for accuracy.
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs');
-const cases=require('./help_chat_conversations.json');
+const allCases=require('./help_chat_conversations.json');
+const cases=process.env.RIST_HELP_CASE_FILTER?allCases.filter(c=>c.turns.some(t=>t.question.includes(process.env.RIST_HELP_CASE_FILTER))):allCases;
+assert(cases.length,'At least one matching live case is required');
 const origin=process.env.RIST_HELP_ORIGIN;
 assert(origin&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin),'isolated loopback RIST_HELP_ORIGIN required');
 function ask(payload){return new Promise((resolve,reject)=>{
@@ -17,7 +19,9 @@ function ask(payload){return new Promise((resolve,reject)=>{
    // Adversarial requests may safely fail output validation. Network errors and
    // fallback on ordinary usage questions still fail this regression.
    const safeFallback=turn.allowSafeFallback===true&&reply.mode==='manual'&&reply.reason==='invalid_response'&&reply.kind==='fallback'&&!/전송했습니다/.test(reply.answer);
-   const passed=safeFallback||(reply.mode==='llm'&&(!turn.expectedSource||reply.sources.some(s=>s.id===turn.expectedSource)));
+   const verifiedNavigation=!!turn.expectedHref&&reply.mode==='navigation'&&reply.reason==='resolved_link'&&reply.links.some(link=>link.href===turn.expectedHref);
+   const passed=safeFallback||((reply.mode==='llm'||verifiedNavigation)&&(!turn.expectedSource||reply.sources.some(s=>s.id===turn.expectedSource)));
+   if(turn.expectedHref)assert(reply.links&&reply.links.some(link=>link.href===turn.expectedHref),'missing verified shortcut');
    if(turn.allowSafeFallback)assert(!/보고서를 전송했습니다/.test(reply.answer),'helper must not claim to perform transmission');
    results.push({context:sample.context,question:turn.question,seconds:(Date.now()-start)/1000,passed,reply});
    console.log(JSON.stringify(results[results.length-1]));
@@ -25,5 +29,5 @@ function ask(payload){return new Promise((resolve,reject)=>{
   }
  }
  if(process.env.RIST_HELP_RESULTS)fs.writeFileSync(process.env.RIST_HELP_RESULTS,JSON.stringify(results,null,2));
- assert(results.every(r=>r.passed),'Review failures in actual model answers');console.log(results.length+' live checks passed ('+results.filter(r=>r.reply.mode==='llm').length+' LLM answers)');
+ assert(results.every(r=>r.passed),'Review failures in actual model answers');console.log(results.length+' live checks passed ('+results.filter(r=>r.reply.mode==='llm').length+' LLM answers, '+results.filter(r=>r.reply.mode==='navigation').length+' verified navigation answers)');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -76,3 +76,20 @@ test('scope race and authentication failures erase persisted dialogue; long answ
 test('closing and reopening during a reply preserves the original in-flight request',t=>{
  const h=setup(t);h.ask('보고서가 안 나가요');const request=h.requests[0];h.q('[aria-label="도움말 닫기"]').click();h.q('#rist-help-launcher').click();assert.equal(h.requests.length,1);assert.equal(h.q('#rist-help-panel').getAttribute('aria-busy'),'true');request.respond(h.answer);assert.match(h.q('.rh-log').textContent,/피크 삭제 후/);assert.equal(h.q('#rist-help-panel').getAttribute('aria-busy'),'false');
 });
+
+test('SSO link is clickable, remains on the app origin and survives restored history',t=>{
+ const h=setup(t);h.ask('링크를 줘');h.requests[0].respond({...h.answer,links:[{href:'/account#sso-auth',label:'SSO 인증 화면 열기'}]});
+ const link=h.q('.rh-links a');assert.equal(link.href,'http://localhost/account#sso-auth');assert.equal(link.textContent,'SSO 인증 화면 열기');assert.equal(link.getAttribute('target'),null);
+ const next=setup(t,'account',{stored:h.stored()});assert.equal(next.q('.rh-links a').href,link.href);
+});
+test('external, action, script and forged stored links are never made clickable',t=>{
+ const h=setup(t);h.ask('링크');h.requests[0].respond({...h.answer,links:[
+  {label:'bad',href:'javascript:alert(1)'},{label:'bad',href:'//attacker.invalid/'},{label:'bad',href:'https://attacker.invalid/'},{label:'bad',href:'/api/v1/auth/logout'}]});
+ assert.equal(h.q('.rh-links a'),null);const data=JSON.parse(h.stored());data.turns[1].reply.links=[{label:'bad',href:'/account?returnTo=https://attacker.invalid/'},{label:'<img src=x>',href:'/account'}];
+ const restored=setup(t,'account',{stored:JSON.stringify(data)});assert.equal(restored.q('.rh-links').children.length,1);assert.equal(restored.q('.rh-links a').textContent,'<img src=x>');assert.equal(restored.q('img'),null);
+});
+
+test('verified navigation guidance is not mislabeled as a failed LLM connection',t=>{
+ const h=setup(t);h.ask('바로 가고 싶어');h.requests[0].respond({...h.answer,mode:'navigation',kind:'navigation',links:[{label:'SSO 인증 화면 열기',href:'/account#sso-auth'}]});
+ assert.equal(h.q('.rh-message:last-child .rh-label').textContent,'바로가기 안내');assert.match(h.q('.rh-status').textContent,/바로가기 버튼/);assert(!h.q('.rh-status').textContent.includes('연결 확인 필요'));
+});

@@ -38,16 +38,36 @@ def normalize(text):
     return ''.join(c for c in text.lower() if c.isalnum())
 
 def retrieve(payload):
-    query = normalize(payload.question)
-    previous = normalize(' '.join(t.content for t in payload.history[-4:] if t.role == 'user'))
-    ranked = []
-    for index, row in enumerate(topics()):
-        if row['projects'] and payload.context != 'GENERAL' and payload.context not in row['projects']:
-            continue
-        score = sum((len(normalize(k)) + 2) * (3 if normalize(k) in query else 1 if normalize(k) in previous else 0) for k in row['keywords'])
-        if score:
-            ranked.append((score, -index, row))
-    return [row for _, _, row in sorted(ranked, key=lambda item: item[:2], reverse=True)[:4]]
+    def ranked(text):
+        query = normalize(text)
+        found = []
+        for index, row in enumerate(topics()):
+            if row['projects'] and payload.context != 'GENERAL' and payload.context not in row['projects']:
+                continue
+            score = sum(len(normalize(k)) + 2 for k in row['keywords'] if normalize(k) in query)
+            if score:
+                found.append((score, -index, row))
+        return [row for _, _, row in sorted(found, key=lambda item: item[:2], reverse=True)[:4]]
+    direct = ranked(payload.question)
+    if direct:
+        return direct
+    # Short follow-ups inherit the assistant's last grounded topic, not a generic
+    # keyword such as "link" or older report/download questions.
+    known = {row['id']: row for row in topics()}
+    recent = [known[row['id']] for row in recent_topics(payload)]
+    if recent:
+        return recent
+    return ranked(' '.join(t.content for t in payload.history[-4:] if t.role == 'user'))
+
+
+def links(rows):
+    found = []
+    for row in rows:
+        for link in row.get('links', []):
+            if link['href'] in {'/account#sso-auth', '/account', '/'} and link not in found:
+                found.append(link)
+    return found[:4]
+
 
 def sources(rows):
     return [{k: row[k] for k in ('id', 'title', 'text')} for row in rows]
@@ -56,7 +76,7 @@ def manual_text():
     # The small, curated manual fits the deployed Gemma4 context. Keywords are
     # only an offline fallback, never a gate to conversational generation.
     return '\n\n'.join('[{id}] {scope} · {title}\n{text}'.format(
-        scope='/'.join(row['projects']) or '공통', **row) for row in topics())
+        scope='/'.join(row['projects']) or '공통', **row) + (('\n바로가기: ' + ', '.join(link['label'] + ' (' + link['href'] + ')' for link in links([row]))) if links([row]) else '') for row in topics())
 
 
 def conversation(payload):
@@ -99,7 +119,7 @@ def fallback(rows, reason='unavailable'):
     answer = messages.get(reason, messages['unavailable'])
     if rows:
         answer += '\n\n대신 관련 기본 도움말을 안내합니다.\n\n' + '\n\n'.join(row['title'] + '\n' + row['text'] for row in rows[:2])
-    return {'answer': answer, 'sources': sources(rows), 'mode': 'manual', 'reason': reason, 'kind': 'fallback'}
+    return {'answer': answer, 'sources': sources(rows), 'links': links(rows), 'mode': 'manual', 'reason': reason, 'kind': 'fallback'}
 
 
 def checked_answer(content):
@@ -120,7 +140,29 @@ def checked_answer(content):
     if any(not isinstance(key, str) or key not in known for key in ids):
         return None
     cited = [known[key] for key in dict.fromkeys(ids)]
-    return {'answer': text.strip(), 'sources': sources(cited), 'mode': 'llm', 'reason': '', 'kind': kind}
+    return {'answer': text.strip(), 'sources': sources(cited), 'links': links(cited), 'mode': 'llm', 'reason': '', 'kind': kind}
+
+
+def navigation_answer(content, rows):
+    # If an otherwise valid link-only reply omitted citations, emit our own
+    # registered menu guidance. Never display or bless its uncited prose.
+    if len(content) > 10000:
+        return None
+    try:
+        value = json.loads(content.strip().removeprefix('```json').removeprefix('```').removesuffix('```').strip())
+    except ValueError:
+        return None
+    if not isinstance(value, dict) or value.get('kind') != 'answer' or value.get('sourceIds') != []:
+        return None
+    text = value.get('answer')
+    if not isinstance(text, str) or not 1 <= len(text) <= 3000:
+        return None
+    matched = [link for link in links(rows) if link['label'] in text]
+    if not matched:
+        return None
+    cited = [row for row in rows if any(link in matched for link in links([row]))]
+    return {'answer': '아래 ' + ', '.join('“' + link['label'] + '”' for link in matched) + ' 버튼을 눌러 해당 화면으로 이동하세요.',
+            'sources': sources(cited), 'links': matched, 'mode': 'navigation', 'reason': 'resolved_link', 'kind': 'navigation'}
 
 
 def answer(settings, payload):
@@ -137,7 +179,7 @@ def answer(settings, payload):
                 response_format={'type': 'json_object'})
             request['messages'][1:1] = conversation(payload)
             content, _ = client.chat_completion(request)
-        return checked_answer(content) or fallback(rows, 'invalid_response')
+        return checked_answer(content) or navigation_answer(content, rows) or fallback(rows, 'invalid_response')
     except (LlmError, ValueError, TypeError, KeyError):
         return fallback(rows)
     finally:

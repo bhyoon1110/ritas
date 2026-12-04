@@ -18,8 +18,13 @@
   }
   function remember(){try{if(position)sessionStorage.setItem(key,JSON.stringify(position));else sessionStorage.removeItem(key);}catch(_) {}}
   function resetPosition(){position=null;remember();place();}
+  function safeLinks(value){
+    if(!Array.isArray(value))return [];
+    return value.filter(function(link){return link&&typeof link.label==='string'&&link.label.length>0&&link.label.length<=200&&['/account#sso-auth','/account','/'].indexOf(link.href)!==-1;}).slice(0,4);
+  }
   function message(text,user,reply){
-    var box=el('div',log,'rh-message'+(user?' rh-user':''));if(!user)el('span',box,'rh-label',reply&&reply.mode==='llm'?'로컬 LLM · 도움말 기반 안내':'기본 도움말');el('span',box,'',text);
+    var box=el('div',log,'rh-message'+(user?' rh-user':''));if(!user)el('span',box,'rh-label',reply&&reply.mode==='llm'?'로컬 LLM · 도움말 기반 안내':reply&&reply.mode==='navigation'?'바로가기 안내':'기본 도움말');el('span',box,'',text);
+    if(!user&&reply){var shortcuts=safeLinks(reply.links);if(shortcuts.length){var nav=el('div',box,'rh-links');shortcuts.forEach(function(link){var a=el('a',nav,'',link.label);a.href=location.protocol+'//'+location.host+link.href;a.title=link.label;a.setAttribute('aria-label',link.label);});}}
     if(reply&&Array.isArray(reply.sources))reply.sources.slice(0,4).forEach(function(source){
       if(!source||typeof source.title!=='string'||typeof source.text!=='string')return;
       var details=el('details',box,'rh-sources');el('summary',details,'','참고: '+source.title);el('p',details,'',source.text);
@@ -78,10 +83,10 @@
     xhr=new XMLHttpRequest();xhr.open('POST','/api/v1/help/chat',true);xhr.setRequestHeader('Content-Type','application/json');xhr.setRequestHeader('X-Requested-With','RIST-Help');xhr.timeout=60000;
     xhr.onload=function(){var response,code=xhr.status;try{response=JSON.parse(xhr.responseText);}catch(_){}ready();
       if(code>=200&&code<300&&response&&typeof response.answer==='string'&&response.answer.length<=3000){
-        var reply={mode:response.mode,kind:response.kind,sources:[]};
+        var reply={mode:response.mode,kind:response.kind,sources:[],links:safeLinks(response.links)};
         if(Array.isArray(response.sources))response.sources.slice(0,4).forEach(function(r){if(r&&typeof r.id==='string'&&typeof r.title==='string'&&typeof r.text==='string')reply.sources.push({id:r.id.slice(0,80),title:r.title.slice(0,200),text:r.text.slice(0,2000)});});
         transcript.push({role:'user',content:question},{role:'assistant',content:response.answer,reply:reply});transcript=transcript.slice(-20);persist();
-        message(response.answer,false,response);status.textContent=response.mode==='llm'?(response.kind==='clarify'?'추가 정보를 알려주시면 이어서 안내하겠습니다.':response.sources&&response.sources.length?'답변 완료 · 아래 참고 도움말에서 확인하세요.':'이어서 질문해 주세요.'):response.reason==='busy'?'대화형 안내가 사용 중입니다. 잠시 후 다시 질문해 주세요.':'대화형 안내 연결 확인 필요 · 기본 도움말 안내';
+        message(response.answer,false,response);status.textContent=response.mode==='navigation'?'아래 바로가기 버튼을 눌러 화면을 여세요.':response.mode==='llm'?(response.kind==='clarify'?'추가 정보를 알려주시면 이어서 안내하겠습니다.':response.sources&&response.sources.length?'답변 완료 · 아래 참고 도움말에서 확인하세요.':'이어서 질문해 주세요.'):response.reason==='busy'?'대화형 안내가 사용 중입니다. 잠시 후 다시 질문해 주세요.':'대화형 안내 연결 확인 필요 · 기본 도움말 안내';
       }else{if(code===401||code===409){forget();scope='';}input.value=question;status.textContent=code===401?'로그인 상태를 확인한 뒤 다시 질문하세요.':code===409?'로그인이 변경되어 이전 대화를 지웠습니다. 다시 질문하세요.':code===400||code===413||code===422?'질문 내용을 줄인 뒤 다시 보내 주세요.':'도움말 연결에 실패했습니다. 잠시 후 다시 보내 주세요.';}
     };
     xhr.onerror=xhr.ontimeout=function(){ready();input.value=question;status.textContent='응답이 지연되거나 연결이 끊겼습니다. 잠시 후 다시 보내 주세요.';};

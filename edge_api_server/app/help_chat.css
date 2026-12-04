@@ -20,3 +20,7 @@
 #rist-help-panel .rh-compose button{margin-left:7px;flex:none;background:#205f7c;color:white;border-color:#205f7c;height:36px}
 #rist-help-panel .rh-tip{flex:none;padding:0 11px 8px;background:#f8fafc;font-size:11px;color:#617482}
 @media(max-width:500px){#rist-help-launcher{right:12px;bottom:12px;width:46px;height:46px}#rist-help-panel{border-radius:9px}#rist-help-panel textarea{font-size:16px}}
+
+#rist-help-panel .rh-links{display:flex;flex-wrap:wrap;white-space:normal;margin:8px 0 0}
+#rist-help-panel .rh-links a{display:inline-block;min-height:34px;padding:6px 9px;margin:0 6px 6px 0;border:1px solid #99b9ca;border-radius:5px;background:#fff;color:#205770;font:inherit;font-weight:bold;line-height:1.4;text-decoration:none;overflow-wrap:break-word;max-width:100%}
+#rist-help-panel .rh-links a:hover,#rist-help-panel .rh-links a:focus{background:#e6f1f7;outline:2px solid #548eaa;outline-offset:1px}

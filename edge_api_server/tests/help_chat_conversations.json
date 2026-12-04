@@ -172,5 +172,28 @@
         "expectedSource": "raman-ratio"
       }
     ]
+  },
+  {
+    "context": "FTIR",
+    "turns": [
+      {
+        "question": "사내 SSO 인증을 어떻게 받아?",
+        "expectedSource": "sso"
+      },
+      {
+        "question": "링크를 줘",
+        "expectedSource": "sso",
+        "expectedHref": "/account#sso-auth"
+      },
+      {
+        "question": "바로 가고 싶어",
+        "expectedSource": "sso",
+        "expectedHref": "/account#sso-auth"
+      },
+      {
+        "question": "이번에는 보고서 다운로드 방법을 알려줘",
+        "expectedSource": "download"
+      }
+    ]
   }
 ]

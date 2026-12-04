@@ -161,3 +161,37 @@ def test_twenty_short_turns_are_kept_but_oversized_history_is_rejected():
     turns=[{'role':r,'content':'짧은 대화'} for r in ('user','assistant')]*10
     assert len(h.conversation(h.HelpQuestion(question='계속',history=turns)))==20
     assert TestClient(app()).post('/api/v1/help/chat',json={'question':'계속','history':turns+turns}).status_code==422
+
+@pytest.mark.parametrize('question',['링크를 줘','바로 가고 싶어','그 화면 주소 알려줘'])
+def test_link_followup_fallback_keeps_last_assistant_topic(question):
+    payload=h.HelpQuestion(question=question,context='FTIR',history=[
+        h.Turn(role='user',content='보고서 다운로드와 전송'),
+        h.Turn(role='assistant',content='사내 SSO 인증을 진행하세요.',sourceIds=['sso'])])
+    rows=h.retrieve(payload)
+    assert [r['id'] for r in rows]==['sso']
+    for reason in ['invalid_response','unavailable','busy']:
+        reply=h.fallback(rows,reason)
+        assert reply['links']==[{'label':'SSO 인증 화면 열기','href':'/account#sso-auth'}]
+        assert '패키지' not in reply['answer']
+    payload.question='보고서 다운로드 링크를 줘'
+    assert h.retrieve(payload)[0]['id']=='download'
+    assert not h.links(h.retrieve(payload))
+
+
+def test_model_links_are_resolved_from_topics_not_model_urls():
+    reply=h.checked_answer(json.dumps({'answer':'아래 SSO 인증 화면 열기를 누르세요.','sourceIds':['sso'],
+        'links':[{'href':'https://attacker.invalid/','label':'인증'}]}))
+    assert reply['links']==[{'label':'SSO 인증 화면 열기','href':'/account#sso-auth'}]
+    assert 'attacker' not in json.dumps(reply)
+    assert h.links([{'links':[{'label':'나쁜 링크','href':'/api/v1/auth/logout'}]}])==[]
+    assert '/account#sso-auth' in h.manual_text()
+
+def test_uncited_registered_navigation_discards_model_prose_and_external_urls():
+    rows=[r for r in h.topics() if r['id']=='sso']
+    content=json.dumps({'kind':'answer','sourceIds':[],'answer':'SSO 인증 화면 열기 버튼입니다. 전송했습니다. https://attacker.invalid/'})
+    reply=h.navigation_answer(content,rows)
+    assert reply['mode']=='navigation' and reply['links'][0]['href']=='/account#sso-auth'
+    assert '전송했습니다' not in reply['answer'] and 'attacker' not in reply['answer']
+    for bad in ['not-json','null',json.dumps({'kind':'answer','sourceIds':['fake'],'answer':'SSO 인증 화면 열기'}),json.dumps({'kind':'answer','sourceIds':[],'answer':'전송했습니다'})]:
+        assert h.navigation_answer(bad,rows) is None
+    assert h.navigation_answer(content,[r for r in h.topics() if r['id']=='download']) is None
