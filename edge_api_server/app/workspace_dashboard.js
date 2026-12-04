@@ -22,13 +22,19 @@
     });
     $('recent-count').textContent=rows.length+'건';$('workspace-more').hidden=rows.length<=visible;
     $('workspace-filter-state').hidden=!filter;$('workspace-filter-state').firstElementChild.textContent={active:'진행 중 작업',completedToday:'오늘 완료한 보고서',failed:'확인이 필요한 작업'}[filter]||'';
-    Array.prototype.forEach.call(document.querySelectorAll('[data-summary]'),function(b){b.classList.toggle('selected',b.getAttribute('data-summary')===filter);});
+    Array.prototype.forEach.call(document.querySelectorAll('[data-summary]'),function(b){var selected=b.getAttribute('data-summary')===filter;b.classList.toggle('selected',selected);if(b.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',String(selected));});
     if(!rows.length){empty(host,data.unavailable.length?'조회된 작업이 없습니다. 상단의 조회 상태를 확인하세요.':(filter||query||project?'조건에 맞는 작업이 없습니다.':'아직 보관 중인 작업이 없습니다. 위에서 실험을 선택해 시작하세요.'));return;}
+    var table=node('table',host,undefined,'recent-table');node('caption',table,'최근 작업 목록','sr-only');
+    var header=node('tr',node('thead',table));
+    ['실험','작업명 / 의뢰번호','최근 변경','상태',''].forEach(function(label){var th=node('th',header,label);th.scope='col';if(!label)node('span',th,'작업 열기','sr-only');});
+    var body=node('tbody',table);
     rows.slice(0,visible).forEach(function(r){
-      var row=node('div',host,undefined,'recent-row');node('span',row,labels[r.project]||r.project,'project-pill '+r.project);
-      var content=node('div',row,undefined,'row-content');node('div',content,r.title,'row-title');
-      var meta=node('div',content,undefined,'row-meta');node('span',meta,r.requestNumber?'의뢰 '+r.requestNumber:'의뢰번호 미입력');node('span',meta,date(r.updatedAt));
-      var end=node('div',row,undefined,'row-end');badge(end,r.status);node('br',end);
+      var row=node('tr',body,undefined,'recent-row');node('span',node('td',row,undefined,'row-project'),labels[r.project]||r.project,'project-pill '+r.project);
+      var content=node('td',row,undefined,'row-content');node('div',content,r.title,'row-title');
+      node('div',content,r.requestNumber?'의뢰 '+r.requestNumber:'의뢰번호 미입력','row-meta');
+      var changed=node('time',node('td',row,undefined,'row-date'),date(r.updatedAt));changed.setAttribute('datetime',r.updatedAt);
+      badge(node('td',row,undefined,'row-status'),r.status);
+      var end=node('td',row,undefined,'row-end');
       if(r.href){var link=node('a',end,(r.action||'작업 열기')+' →');link.href=safeLink(r.href);link.setAttribute('aria-label',r.title+' · '+(r.action||'작업 열기'));}
     });
   }
@@ -36,8 +42,8 @@
   function render(){
     var user=data.user,admin=!!user&&user.roles.indexOf('ADMIN')!==-1;
     $('workspace-account-actions').hidden=!user;$('workspace-admin-link').hidden=!admin;
-    $('workspace-greeting').textContent=user?user.displayName+'님, 진행 중인 작업과 확인할 사항을 살펴보세요.':'회원 인증이 꺼진 환경입니다. 표시되는 작업 범위를 확인하세요.';
-    $('workspace-sso').hidden=!user;$('workspace-sso').textContent=user&&user.ssoRecentlyAuthenticated?'● 보고서 전송 인증 유효':'○ 보고서 전송 시 SSO 인증 필요';
+    $('workspace-greeting').textContent=user?user.displayName+'님의 보관 작업':'회원 인증이 꺼진 환경입니다. 표시되는 작업 범위를 확인하세요.';
+    $('workspace-sso').hidden=!user;$('workspace-sso').textContent=user&&user.ssoRecentlyAuthenticated?'SSO 인증 유효 · 인증정보 확인 →':'전송 전 SSO 인증이 필요합니다 →';
     var select=$('workspace-project-filter'),chosen=select.value;select.textContent='';node('option',select,'전체 실험').value='';
     data.projects.forEach(function(p){node('option',select,labels[p]||p).value=p;});select.value=data.projects.indexOf(chosen)!==-1?chosen:'';
     Array.prototype.forEach.call(document.querySelectorAll('[data-project]'),function(card){card.hidden=data.projects.indexOf(card.getAttribute('data-project'))===-1;});
@@ -67,7 +73,7 @@
   }
   function clearPrivate(){
     data=null;$('workspace-account-actions').hidden=true;$('workspace-admin').hidden=true;$('workspace-sso').hidden=true;
-    $('workspace-admin-metrics').textContent='';$('workspace-greeting').textContent='작업 현황을 확인하고 필요한 실험으로 이동하세요.';
+    $('workspace-admin-metrics').textContent='';$('workspace-greeting').textContent='보관 중인 작업과 보고서 전송 현황';
     ['active','completedToday','pendingTransfers','attention'].forEach(function(k){$('count-'+k).textContent='—';});
     ['workspace-recent','workspace-attention','workspace-transfers'].forEach(function(id){empty($(id),'현황을 불러오지 못했습니다. 새로고침으로 다시 확인하세요.');});
     $('recent-count').textContent='';$('workspace-more').hidden=true;$('workspace-updated').textContent='';

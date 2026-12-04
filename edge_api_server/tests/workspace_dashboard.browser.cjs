@@ -30,11 +30,19 @@ const startup=new Promise((resolve,reject)=>{let text='';server.stdout.on('data'
           await page.locator('#workspace-filter-clear').click();await page.locator('#workspace-search').fill('C272-0');assert.equal(await page.locator('.recent-row').count(),1);
           await page.locator('#workspace-search').fill('');
         }
-        assert.equal(queries,1);await page.evaluate(()=>window.scrollTo(0,0));
+        assert.equal(queries,1);await page.locator('#workspace-search').blur();await page.evaluate(()=>window.scrollTo(0,0));
+        assert((await page.locator('#recent-panel').boundingBox()).y<460,'recent work should be visible without scrolling past a banner');
+        if(mode!=='none'){
+          assert.equal(await page.locator('.recent-table th').count(),5);
+          assert.equal(await page.locator('.recent-row td').count(),await page.locator('.recent-row').count()*5);
+        }
         await page.screenshot({path:path.join(output,mode+'-desktop.png'),fullPage:true});
         for(const width of [1024,390,320]){
           await page.setViewportSize({width,height:900});
+          await page.waitForFunction(w=>innerWidth===w,width);
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'horizontal overflow at '+mode+' '+width);
+          assert(await page.locator('.recent-row td,.experiment').evaluateAll(nodes=>nodes.filter(n=>n.offsetWidth).every(n=>n.scrollWidth<=n.clientWidth+2)),'work details must not clip at '+mode+' '+width);
           assert(await page.locator('.brand-logo').evaluate(img=>{const r=img.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&Math.abs(r.width/r.height-106/34)<0.01;}),'logo must retain proportions');
           assert(await page.locator('.workspace-actions button,#workspace-refresh,#workspace-filter-clear').evaluateAll(nodes=>nodes.filter(n=>n.offsetWidth).every(n=>n.scrollWidth<=n.clientWidth+2)),'button clipping');
           if(width===390){
