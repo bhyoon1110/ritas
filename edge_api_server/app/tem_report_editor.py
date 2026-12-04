@@ -164,6 +164,21 @@ def _revision(new_job, old_job, changes, actor_id=None):
             ahn._ahn_pending_slots.release()
 
 
+def pptx_response(job, filename: str | None = None):
+    """Use the finalized/protected revision for both TEM PPT download routes."""
+    from .download_names import report_download_name
+    delivery = job.pptx_path
+    if _state_path(job).is_file() and _state(job).get("pptxProtection"):
+        delivery = _state_path(job).parent / "delivery.pptx"
+        if not delivery.is_file():
+            raise ApiException(409, "TEM_PROTECTED_PPT_NOT_READY", "수정 비밀번호가 적용된 PPT를 다시 생성하세요.")
+    return _ahn().tem_history.HistoryFileResponse(
+        job, delivery,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        filename=report_download_name(filename, "tem-report.pptx"),
+    )
+
+
 def install_tem_editor(router):
     prefix = "/api/v1/tem/report/jobs"
 
@@ -235,9 +250,7 @@ document.getElementById('next').onclick=function(){if(page<count-1){page++;show(
 
     @router.get(prefix + "/{job_id}/download", tags=["tem"])
     def download(request: Request, job_id: str, filename: str | None = None):
-        from .download_names import report_download_name
-        job = authorized_job(request, job_id)
-        return _ahn().tem_history.HistoryFileResponse(job, job.package_path, media_type="application/zip", filename=report_download_name(filename,"tem-report-package.zip"))
+        return pptx_response(authorized_job(request, job_id), filename)
 
     @router.post(prefix + "/{job_id}/revisions", status_code=202, tags=["tem"])
     async def revise(request: Request, job_id: str):

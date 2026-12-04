@@ -93,9 +93,9 @@ def test_ahn_workspace_contains_folder_upload_controls() -> None:
     page = build_ahn_page()
 
     assert 'id="ahn-bundle-files"' in page
-    assert 'id="ahn-admin-link" href="/operations" hidden>운영 관리</a>' in page
+    assert 'id="ahn-admin-link" href="/operations" hidden data-rist-nav="operations">운영 관리</a>' in page
     assert 'id="ahn-logout" hidden>로그아웃</button>' in page
-    assert 'id="ahn-account-link" href="/account" target="_blank" rel="noopener" hidden>회원정보 관리</a>' in page
+    assert 'id="ahn-account-link" href="/account" target="_blank" rel="noopener" hidden data-rist-nav="account">회원정보 관리</a>' in page
     assert 'fetch("/api/v1/auth/me"' in page
     assert 'fetch("/api/v1/auth/logout"' in page
     assert 'roles.indexOf("ADMIN") === -1' in page
@@ -270,10 +270,7 @@ def test_ahn_analyze_accepts_folder_bundle_and_downloads_pptx() -> None:
         assert package_response.status_code == 200
         with zipfile.ZipFile(BytesIO(package_response.content)) as archive:
             names = set(archive.namelist())
-        assert "tem-report.pptx" in names
-        assert "analysis-result.json" in names
-        assert "manifest.json" in names
-        assert "raw/raw data.xlsx" in names
+        assert names == {"tem-report.pptx"}
 
 
 def test_ahn_analyze_accepts_zipped_bundle_and_downloads_pptx() -> None:
@@ -307,7 +304,7 @@ def test_ahn_analyze_accepts_zipped_bundle_and_downloads_pptx() -> None:
         assert package_response.status_code == 200
         with zipfile.ZipFile(BytesIO(package_response.content)) as package:
             names = set(package.namelist())
-        assert "raw/reports/001 point raw.xlsm" in names
+        assert names == {"tem-report.pptx"}
 
 
 def test_ahn_chunked_upload_session_retries_and_downloads_package() -> None:
@@ -365,8 +362,7 @@ def test_ahn_chunked_upload_session_retries_and_downloads_package() -> None:
         assert package_response.status_code == 200
         with zipfile.ZipFile(BytesIO(package_response.content)) as package:
             names = set(package.namelist())
-        assert "tem-report.pptx" in names
-        assert "analysis-result.json" in names
+        assert names == {"tem-report.pptx"}
 
 
 def test_ahn_chunked_upload_rejects_checksum_mismatch_without_storing_chunk() -> None:

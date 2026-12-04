@@ -21,13 +21,17 @@
   });
   if (project === "TEM") {
     document.getElementById("recipient-preview").textContent = "읽기 전용 보고서";
-    document.getElementById("analysis-help").textContent = "페이지 관리와 자유편집 도구로 글자·이미지·표·도형을 수정할 수 있습니다. 수정본 PPT·PDF가 최종 ZIP에 포함되며 원본 분석 데이터는 유지됩니다. 재분석은 TEM 화면에서 진행하세요. 코팅층 두께를 수정하면 전체 평균도 함께 확인·수정하세요. 전송에는 기존 SSO 인증과 전송 권한이 필요합니다.";
+    document.getElementById("analysis-help").textContent = "페이지 관리와 자유편집 도구로 글자·이미지·표·도형을 수정할 수 있습니다. 최종 보고서는 PPT 파일로 다운로드·전송됩니다. 재분석은 TEM 화면에서 진행하세요. 코팅층 두께를 수정하면 전체 평균도 함께 확인·수정하세요. 전송에는 기존 SSO 인증과 전송 권한이 필요합니다.";
   }
   var currentId = config.jobId, model = null, dirty = false, busy = false;
   var editor = document.getElementById("editor"), status = document.getElementById("status");
   var taskProgress = window.RistFileProgress.monitor(status);
   var save = document.getElementById("save"), send = document.getElementById("send"), download = document.getElementById("download");
   var downloadAs = document.getElementById("download-as");
+  var downloadExtension = project === "TEM" ? ".pptx" : ".zip";
+  var downloadMime = project === "TEM" ? "application/vnd.openxmlformats-officedocument.presentationml.presentation" : "application/zip";
+  var downloadLabel = project === "TEM" ? "PPT 보고서" : "보고서 패키지";
+  if (project === "TEM") download.textContent = "PPT 다운로드";
   var projectToken = project === "FT-IR" ? "FT[- ]?IR" : project;
   var experimentInName = new RegExp("(?:^|[^a-z0-9])" + projectToken + "(?![a-z])", "i");
   var leadingExperiment = new RegExp("^" + projectToken + "(?=$|[^a-z0-9])[\\s_/-]*", "i");
@@ -122,7 +126,7 @@
       download.removeAttribute("href");
       download.removeAttribute("download");
     } else {
-      var name = window.RistFileSave.filename(packageName(), ".zip");
+      var name = window.RistFileSave.filename(packageName(), downloadExtension);
       var address = new URL(url(currentId,"/download"), window.location.href);
       address.searchParams.set("filename", name);
       download.download = name;
@@ -213,7 +217,7 @@
     spectrumBox = document.createElement("details"); spectrumBox.id = "tem-spectrum-pages"; spectrumBox.open = wasOpen;
     workspace.parentNode.insertBefore(spectrumBox,workspace);
     element("summary",spectrumBox,"Spectrum 개별 장표 선택");
-    element("p",spectrumBox,"전체 조성표는 유지하고, Spectrum별 상세 장표만 선택합니다. 선택은 미리보기와 최종 PPT·PDF·ZIP에 자동 반영됩니다.").className="muted";
+    element("p",spectrumBox,"전체 조성표는 유지하고, Spectrum별 상세 장표만 선택합니다. 선택은 미리보기와 최종 PPT에 자동 반영됩니다.").className="muted";
     var actions=element("div",spectrumBox);actions.className="actions";
     function apply(ids,include) {
       if(!layoutReady||busy||sending||activeRevision)return;
@@ -601,16 +605,16 @@
     if (busy || dirty || activeRevision || !model) return;
     var id=currentId;
     window.RistFileSave.open({name:packageName(),
-      extension:".zip",mime:"application/zip",url:url(id,"/download"),
+      extension:downloadExtension,mime:downloadMime,url:url(id,"/download"),
       ready:function(){return currentId===id&&!busy&&!dirty&&!activeRevision;}
     }).then(function(result){
-      if(result.status!=="cancelled")message(result.status==="saved"?"선택한 위치에 보고서 패키지를 저장했습니다.":"보고서 패키지 다운로드를 시작했습니다. 저장 위치는 브라우저 설정을 따릅니다.");
+      if(result.status!=="cancelled")message(result.status==="saved"?"선택한 위치에 " + downloadLabel + "를 저장했습니다.":downloadLabel + " 다운로드를 시작했습니다. 저장 위치는 브라우저 설정을 따릅니다.");
     });
   }
   downloadAs.onclick = choosePackageLocation;
   download.onclick = function (event) {
     if (busy || dirty || activeRevision || !model) { event.preventDefault(); return; }
-    message("보고서 ZIP 다운로드를 시작했습니다.");
+    message(downloadLabel + " 다운로드를 시작했습니다.");
   };
   window.addEventListener("beforeunload",function (event) { if (dirty || busy || activeRevision) { event.preventDefault(); event.returnValue = "저장하지 않은 변경 또는 생성 중인 수정본이 있습니다."; } });
   load(currentId);

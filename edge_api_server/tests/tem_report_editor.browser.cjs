@@ -74,23 +74,19 @@ const startup=new Promise((resolve,reject)=>{let data='';server.stdout.on('data'
       await page.locator('#edit-page').selectOption(String(layout.pages.findIndex(p=>p.id===added)));await ready();
       await page.locator('#slide-stage').screenshot({path:path.join(output,'added-page.png')});
       const response=await page.request.get(origin+await base()+'/download');assert.equal(response.status(),200);
-      const zip=path.join(output,'tem-final.zip');fs.writeFileSync(zip,await response.body());
+      const zip=path.join(output,'tem-final.pptx');fs.writeFileSync(zip,await response.body());
       console.log(execFileSync(python,['-c',`import io,sys,zipfile
 from pptx import Presentation
 from pypdf import PdfReader
-z=zipfile.ZipFile(sys.argv[1]);p=Presentation(io.BytesIO(z.read('tem-report.pptx')))
-pdf=PdfReader(io.BytesIO(z.read('tem-report.pdf')))
-assert len(p.slides)==len(pdf.pages)==6
+p=Presentation(sys.argv[1])
+assert len(p.slides)==6
 geometry=__import__('json').loads(sys.argv[2]);image=next(s for slide in p.slides for s in slide.shapes if s.name==geometry['id'])
 assert abs(image.width-round(geometry['w']*p.slide_width))<=1
 assert abs(image.height-round(geometry['h']*p.slide_height))<=1
 text=''.join(s.text for slide in p.slides for s in slide.shapes if s.has_text_frame)
 assert 'TEM 검토 완료' in text and 'TEM 추가 검토' in text
 assert any(c.text=='TEM 표 검토 후' for slide in p.slides for s in slide.shapes if s.has_table for row in s.table.rows for c in row.cells)
-pdftext=''.join(page.extract_text() for page in pdf.pages)
-assert all(t in pdftext for t in ['TEM 추가 검토','TEM 검토 완료','TEM 표 검토 후'])
-assert not any('base.pptx' in n or 'editor-assets' in n for n in z.namelist())
-print('Final TEM PPT/PDF: six pages, resized image, native table, edited text, private base excluded')`,zip,JSON.stringify(imageGeometry)],{encoding:'utf8'}).trim());
+print('Final TEM PPT: six pages, resized image, native table, edited text')`,zip,JSON.stringify(imageGeometry)],{encoding:'utf8'}).trim());
       await page.setViewportSize({width:390,height:844});
       if(await page.locator('#page-sidebar-close').isVisible())await page.locator('#page-sidebar-close').click();
       await page.locator('#canvas-toggle').click();

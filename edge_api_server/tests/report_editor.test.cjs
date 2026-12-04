@@ -155,7 +155,7 @@ test('TEM shares the icon canvas tools and autosaves inserted objects',t=>{
   const h=setup(t,'tem');loaded(h);h.q('canvas-toggle').click();
   h.field('글자 삽입').click();h.tick();
   assert.equal(h.posts[0].body.canvasEdits.cover[0].kind,'text');
-  assert.match(h.q('analysis-help').textContent,/원본 분석 데이터는 유지/);
+  assert.match(h.q('analysis-help').textContent,/최종 보고서는 PPT 파일로 다운로드·전송/);
 });
 for(const kind of ['ftir','raman','tem'])test(kind+' mail IME waits until Korean composition finishes',t=>{
   const h=setup(t,kind),rich=h.d.querySelector('.mail-rich');
@@ -234,27 +234,27 @@ for(const kind of ['ftir','raman','tem'])test(kind+' package save chooses a name
   const h=setup(t,kind);let options,calls=0;
   h.w.RistFileSave.open=value=>{options=value;calls++;return Promise.resolve({status:'cancelled'});};
   const button=h.q('download-as');assert(!button.hidden);
-  button.click();assert.equal(calls,1);assert.equal(options.extension,'.zip');assert(options.url.endsWith('/original/download'));assert(options.ready());
+  button.click();assert.equal(calls,1);assert.equal(options.extension,kind==='tem'?'.pptx':'.zip');assert.equal(options.mime,kind==='tem'?'application/vnd.openxmlformats-officedocument.presentationml.presentation':'application/zip');assert(options.url.endsWith('/original/download'));assert(options.ready());
   const old=options;h.input('보고서 제목','새 보고서');assert(!old.ready());button.click();assert.equal(calls,1);
   h.tick();button.click();assert.equal(calls,2);assert(options.url.endsWith('/revision/download'));assert.match(options.name,/새 보고서/);assert(!old.ready());
 });
 for(const [kind,project,title] of [['ftir','FT-IR','FT-IR'],['raman','RAMAN','Raman'],['tem','TEM','TEM']]) {
-  test(kind+' direct ZIP uses the current revision, one experiment name and the full request number',t=>{
-    const h=setup(t,kind),link=h.q('download');
+  test(kind+' direct report uses the current revision, one experiment name and the full request number',t=>{
+    const h=setup(t,kind),link=h.q('download'),ext=kind==='tem'?'.pptx':'.zip';
     h.input('보고서 제목',title+' 분석 보고서');
     assert(!link.hasAttribute('href'));assert(!link.hasAttribute('download'));assert(h.q('download-as').disabled);
     h.tick();
-    assert.equal(link.download,title+' 분석 보고서.zip');
+    assert.equal(link.download,title+' 분석 보고서'+ext);
     const url=new URL(link.href);
     assert.equal(url.searchParams.get('filename'),link.download);
     assert(url.pathname.endsWith('/revision/download'));
     h.input('의뢰번호','2026-001');h.tick();
-    assert.equal(link.download,'2026-001-'+title+' 분석 보고서.zip');
+    assert.equal(link.download,'2026-001-'+title+' 분석 보고서'+ext);
     const request='REQ-'+kind.toUpperCase()+'-002';
     h.input('의뢰번호',request);h.tick();
-    assert.equal(link.download,request+'-분석 보고서.zip');
+    assert.equal(link.download,request+'-분석 보고서'+ext);
     h.input('의뢰번호','');h.input('보고서 제목','코팅/시료 비교');h.tick();
-    assert.equal(link.download,project+'-코팅_시료 비교.zip');
+    assert.equal(link.download,project+'-코팅_시료 비교'+ext);
   });
 }
 test('failed save retains unsaved edits and blocks stale download/send',t=>{

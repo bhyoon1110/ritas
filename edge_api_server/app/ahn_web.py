@@ -859,16 +859,16 @@ def _cleanup_old_jobs() -> None:
 
 
 def _build_package(output_dir: Path, package_path: Path, *, pptx_protection=None) -> Path:
+    # Preview, analysis and source files stay internal; delivery contains only the final PPT.
+    path = output_dir / "tem-report.pptx"
+    if not path.is_file():
+        raise FileNotFoundError("TEM final PPT is missing: " + str(path))
     with zipfile.ZipFile(package_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(output_dir.rglob("*")):
-            if not path.is_file() or path == package_path:
-                continue
-            name = path.relative_to(output_dir).as_posix()
-            if pptx_protection and path.suffix.lower() == ".pptx":
-                from .report.pptx_protection import protect_pptx
-                archive.writestr(name, protect_pptx(path.read_bytes(), pptx_protection))
-            else:
-                archive.write(path, name)
+        if pptx_protection:
+            from .report.pptx_protection import protect_pptx
+            archive.writestr(path.name, protect_pptx(path.read_bytes(), pptx_protection))
+        else:
+            archive.write(path, path.name)
     return package_path
 
 
@@ -1082,7 +1082,7 @@ def _process_ahn_job(job: AhnReportJob) -> None:
             copy_raw_spreadsheets=True,
             progress_callback=update_progress,
         )
-        _set_job_state(job, progress_pct=88, message="보고서 ZIP 패키지를 만드는 중입니다.")
+        _set_job_state(job, progress_pct=88, message="최종 PPT 보고서를 준비하는 중입니다.")
     except ApiException as exc:
         _set_job_state(
             job,
@@ -1223,7 +1223,7 @@ def _process_ahn_job(job: AhnReportJob) -> None:
         api_exc = ApiException(
             500,
             "TEM_REPORT_PACKAGE_FAILED",
-            f"TEM 보고서 ZIP 패키지 생성 중 오류가 발생했습니다: {exc}",
+            f"TEM 최종 보고서 준비 중 오류가 발생했습니다: {exc}",
             retryable=False,
             details={"exceptionType": type(exc).__name__},
         )
@@ -3263,17 +3263,8 @@ def download_tem_report(request: Request, job_id: str, kind: str) -> FileRespons
             details={"status": job.status, "progressPct": job.progress_pct},
         )
     if kind == "pptx":
-        from .tem_report_editor import _state, _state_path
-        delivery = job.pptx_path
-        if _state_path(job).is_file() and _state(job).get('pptxProtection'):
-            delivery = _state_path(job).parent / 'delivery.pptx'
-            if not delivery.is_file():
-                raise ApiException(409, "TEM_PROTECTED_PPT_NOT_READY", "수정 비밀번호가 적용된 PPT를 다시 생성하세요.")
-        return tem_history.HistoryFileResponse(job,
-            delivery,
-            media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            filename="tem-report.pptx",
-        )
+        from .tem_report_editor import pptx_response
+        return pptx_response(job)
     if kind == "package":
         return tem_history.HistoryFileResponse(job,
             job.package_path,

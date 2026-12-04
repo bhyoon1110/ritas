@@ -78,8 +78,9 @@ def test_custom_package_name_does_not_change_tem_storage_or_contents(report):
     h = report
     original = h.job.package_path.read_bytes()
     result = h.client.get(h.url+'/download', params={'filename':'TEM 최종본.zip'})
-    assert result.status_code == 200 and result.content == original
-    assert 'TEM 최종본.zip' in unquote(result.headers['content-disposition'])
+    assert result.status_code == 200 and result.content == h.job.pptx_path.read_bytes()
+    assert result.headers['content-type'] == 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    assert 'TEM 최종본.pptx' in unquote(result.headers['content-disposition'])
     assert h.client.get(h.url+'/download',params={'filename':'../outside.zip'}).status_code == 400
     assert h.job.package_path.read_bytes() == original
 
@@ -143,19 +144,20 @@ def test_tem_revision_edits_visible_text_table_email_and_preserves_original(repo
     assert next(s for s in reopened["sections"] if s["sectionId"] == table["sectionId"])["columns"]
     assert reopened["auxiliary"]["email_subject"] == "{{의뢰번호}} 분석 결과"
     assert reopened['deliveryEmail'] == dict(changes['deliveryEmail'], to='', recipientName='')
-    package = h.client.get(base + "/download").content
+    final_job = ahn_web._ahn_report_jobs[result["jobId"]]
+    download = h.client.get(base + "/download").content
+    package = final_job.package_path.read_bytes()
+    # Editable state, raw values and mail remain server-side, outside the delivered PPT.
+    output = final_job.output_dir
+    html = (output / 'email_body.html').read_text()
+    assert '<b>검토 완료한 TEM 보고서입니다.</b>' in html and html.count('<img ') == 2
+    assert 'width="270"' in html and '<table' in html and 'REQ-NEW' in html
+    assert '서명 REQ-NEW' in (output / 'email_body.md').read_text()
+    assert json.loads((output / 'analysis-result.json').read_text()) == json.loads(h.job.analysis_path.read_text())
+    assert json.loads((output / 'report-review.json').read_text())["transfer"] == changes["transfer"]
     with ZipFile(BytesIO(package)) as archive, ZipFile(h.job.pptx_path) as original:
-        assert all(b'hidden@rist.re.kr' not in archive.read(name) for name in archive.namelist())
-        assert '<b>검토 완료한 TEM 보고서입니다.</b>' in archive.read('email_body.html').decode()
-        assert 'data:image/png;base64,' in archive.read('email_body.html').decode()
-        assert archive.read('email_body.html').decode().count('<img ')==2
-        assert 'width="270"' in archive.read('email_body.html').decode()
-        assert '<table' in archive.read('email_body.html').decode() and 'REQ-NEW' in archive.read('email_body.html').decode()
-        assert '서명 REQ-NEW' in archive.read('email_body.md').decode()
-        assert "review/editor-state.json" not in archive.namelist()
-        assert "REQ-NEW 분석 결과" in archive.read("email_body.md").decode()
-        assert json.loads(archive.read("analysis-result.json")) == json.loads(h.job.analysis_path.read_text())
-        assert json.loads(archive.read("report-review.json"))["transfer"] == changes["transfer"]
+        assert archive.namelist() == ['tem-report.pptx']
+        assert archive.read('tem-report.pptx') == download
         with ZipFile(BytesIO(archive.read("tem-report.pptx"))) as revised:
             cover = revised.read("ppt/slides/slide2.xml").decode()  # Full transfer facts live on the trace page.
             for value in changes["transfer"].values():
@@ -168,8 +170,7 @@ def test_tem_revision_edits_visible_text_table_email_and_preserves_original(repo
             assert any(n.startswith("ppt/media/tem-review-") for n in revised.namelist())
     assert h.job.package_path.read_bytes() == before
     assert h.job.active_revisions == 0
-    with ZipFile(BytesIO(package)) as final:
-        audit = json.loads(final.read('report-review.json'))
+    audit = json.loads((output / 'report-review.json').read_text())
     assert audit['revisionOf'] == h.job.job_id
     assert audit['savedBy'] is None and audit['savedAt']
     captured = {}
@@ -319,3 +320,29 @@ def test_tem_native_table_and_multiline_text_are_editable_without_moving_shapes(
     assert layout == before
     assert next(s for s in sections if s["sectionId"] == table_section["sectionId"])["rows"][1][1] == "42.5"
     assert next(s for s in sections if s["sectionId"] == text_section["sectionId"])["paragraphs"] == ["교정\n설명"]
+
+
+def test_ppt_download_uses_protected_revision_and_refuses_missing_delivery(report):
+    h = report
+    state = tem_report_editor._state(h.job)
+    from app.report.pptx_protection import create_protection, protect_pptx
+    state['pptxProtection'] = create_protection('review-only')
+    tem_report_editor._state_path(h.job).write_text(json.dumps(state))
+    for suffix in ('/download', '/download/pptx'):
+        response = h.client.get(h.url + suffix)
+        assert response.status_code == 409
+        assert response.json()['code'] == 'TEM_PROTECTED_PPT_NOT_READY'
+    delivery = tem_report_editor._state_path(h.job).parent / 'delivery.pptx'
+    delivery.write_bytes(protect_pptx(h.job.pptx_path.read_bytes(), state['pptxProtection']))
+    assert delivery.read_bytes() != h.job.pptx_path.read_bytes()
+    for suffix in ('/download', '/download/pptx'):
+        assert h.client.get(h.url + suffix).content == delivery.read_bytes()
+
+
+def test_tem_package_missing_ppt_does_not_replace_existing_delivery(tmp_path):
+    package = tmp_path / 'delivery.zip'
+    package.write_bytes(b'existing delivery')
+    (tmp_path / 'tem-report.pdf').write_bytes(b'preview')
+    with pytest.raises(FileNotFoundError):
+        ahn_web._build_package(tmp_path, package)
+    assert package.read_bytes() == b'existing delivery'

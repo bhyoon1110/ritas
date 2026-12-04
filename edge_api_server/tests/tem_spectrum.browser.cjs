@@ -23,20 +23,14 @@ const startup=new Promise((resolve,reject)=>{let data='';server.stdout.on('data'
  await page.reload();await ready();await open();assert.equal(await panel.locator('input:checked').count(),0);
  old=await base();await panel.locator('input').nth(2).check();await save(old);
  layout=await get('/edit-layout');assert.equal(layout.pages.length,total-catalog.length+1);assert(layout.pages.some(p=>p.id===catalog[2].id));
- const download=await page.request.get(origin+await base()+'/download');assert.equal(download.status(),200);fs.writeFileSync(path.join(output,'selected.zip'),await download.body());
+ const download=await page.request.get(origin+await base()+'/download');assert.equal(download.status(),200);assert.equal(download.headers()['content-type'],'application/vnd.openxmlformats-officedocument.presentationml.presentation');fs.writeFileSync(path.join(output,'selected.pptx'),await download.body());
  execFileSync(process.env.RIST_TEST_PYTHON||'python3',['-c',`import sys
-from zipfile import ZipFile
-from io import BytesIO
 from pptx import Presentation
-from pypdf import PdfReader
-with ZipFile(sys.argv[1]) as z:
- p=next(n for n in z.namelist() if n.endswith('tem-report.pptx'))
- f=next(n for n in z.namelist() if n.endswith('tem-report.pdf'))
- doc=PdfReader(BytesIO(z.read(f)))
- assert len(Presentation(BytesIO(z.read(p))).slides)==len(doc.pages)==int(sys.argv[2])
- text=' '.join(page.extract_text() for page in doc.pages)
- assert 'Project Path' not in text and 'Project 1/Specimen' not in text and '100.00' in text
-`,path.join(output,'selected.zip'),String(total-catalog.length+1)]);
+p=Presentation(sys.argv[1])
+assert len(p.slides)==int(sys.argv[2])
+text=' '.join(c.text for slide in p.slides for shape in slide.shapes if shape.has_table for row in shape.table.rows for c in row.cells)
+assert 'Project Path' not in text and 'Project 1/Specimen' not in text and '100.00' in text
+`,path.join(output,'selected.pptx'),String(total-catalog.length+1)]);
 
  await open();old=await base();await panel.getByRole('button',{name:'전체 포함',exact:true}).click();await save(old);assert.equal((await get('/edit-layout')).pages.length,total);
  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>innerWidth===390);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await open();
