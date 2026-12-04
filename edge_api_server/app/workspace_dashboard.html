@@ -3,10 +3,10 @@
 <title>RIST 분석 포털</title><style>__DASHBOARD_CSS__</style></head>
 <body>
 <header class="portal-header"><div class="header-inner">
-  <a class="brand" href="/" aria-label="RIST 분석 포털 홈"><img class="brand-logo" src="__RIST_LOGO__" width="106" height="34" alt="RIST"><span>분석 포털</span></a>
+  <a class="brand" href="/" aria-label="RIST 분석 포털 대시보드"><img class="brand-logo" src="__RIST_LOGO__" width="106" height="34" alt="RIST"><span>분석 포털</span></a>
   <nav class="workspace-actions" id="workspace-account-actions" aria-label="회원 메뉴" hidden>
-    <a id="workspace-admin-link" href="/operations" hidden>운영 관리</a>
-    <a href="/my/reports">내 보고서 이력</a><a href="/account">회원정보 관리</a><button type="button" id="workspace-logout">로그아웃</button>
+    <a id="workspace-admin-link" href="/operations" hidden data-rist-nav="operations">운영 관리</a>
+    <a href="/my/reports" data-rist-nav="history">내 보고서 이력</a><a href="/account" data-rist-nav="account">회원정보 관리</a><button type="button" id="workspace-logout">로그아웃</button>
   </nav>
 </div></header>
 <section class="experiments" aria-labelledby="experiments-title"><div class="experiment-inner">
@@ -45,7 +45,7 @@
       <section class="panel" id="transfers-panel" aria-labelledby="transfers-title"><div class="section-heading"><h2 id="transfers-title">보고서 전송</h2><span class="badge">LIMS</span></div><a id="workspace-sso" class="sso" href="/account#sso-auth" hidden></a><div id="workspace-transfers"><p class="empty">전송 상태를 불러오는 중입니다.</p></div><p class="footnote">최종본 검토와 전송은 각 보고서 화면에서 진행합니다.</p></section>
     </aside>
   </div>
-  <section id="workspace-admin" class="panel admin-panel" hidden><div class="section-heading"><div class="heading-label"><h2>운영 현황</h2><span class="muted">관리자 · 전체 사용자 기준</span></div><a class="text-link" href="/operations">운영 관리 →</a></div><div id="workspace-admin-metrics" class="admin-metrics"></div><div class="admin-links"><a href="/errors">오류 기록</a><a href="/report-management">보고서·보존 정책</a><a href="/admin/users">회원 승인</a></div></section>
+  <section id="workspace-admin" class="panel admin-panel" hidden><div class="section-heading"><div class="heading-label"><h2>운영 현황</h2><span class="muted">관리자 · 전체 사용자 기준</span></div><a class="text-link" href="/operations">운영 관리 →</a></div><div id="workspace-admin-metrics" class="admin-metrics"></div><div class="admin-links"><a href="/errors">오류 기록</a><a href="/report-management" data-rist-nav="reports">보고서·파일 관리</a><a href="/admin/users" data-rist-nav="users">회원 관리</a></div></section>
   <footer>RIST 분석 포털 <span>시간 표시는 한국 시간 기준</span></footer>
   <noscript><p class="notice">대시보드에는 JavaScript가 필요합니다. 위 실험 메뉴로 이동할 수 있습니다.</p></noscript>
 </main><script>__DASHBOARD_JS__</script></body></html>

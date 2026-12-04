@@ -1288,13 +1288,13 @@ def build_xrd_page() -> str:
         <span>raw upload · ICDD peak overlay · report preview</span>
       </div>
       <div class="xrd-actions">
-        <a class="xrd-download" id="xrd-home" href="/">홈</a>
-        <a class="xrd-download" id="xrd-admin-link" href="/operations" hidden>운영 관리</a>
-        <a class="xrd-download" href="/voc?project=XRD" target="_blank" rel="noopener">VOC · 의견 보내기</a>
+        <a class="xrd-download" id="xrd-home" href="/" data-rist-nav="dashboard">대시보드</a>
+        <a class="xrd-download" id="xrd-admin-link" href="/operations" hidden data-rist-nav="operations">운영 관리</a>
+        <a class="xrd-download" href="/voc?project=XRD" target="_blank" rel="noopener" data-rist-nav="voc">VOC 게시판</a>
         <button type="submit" form="xrd-form" class="primary" id="xrd-run" disabled>보고서 생성</button>
         <button type="button" id="xrd-clear">초기화</button>
         <a href="#" class="xrd-download" id="xrd-download" aria-disabled="true">보고서 다운로드</a>
-        <a class="xrd-download" id="xrd-account-link" href="/account" target="_blank" rel="noopener" hidden>회원정보 관리</a>
+        <a class="xrd-download" id="xrd-account-link" href="/account" target="_blank" rel="noopener" hidden data-rist-nav="account">회원정보 관리</a>
         <button type="button" id="xrd-logout" hidden>로그아웃</button>
       </div>
     </header>

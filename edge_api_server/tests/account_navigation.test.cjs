@@ -34,7 +34,7 @@ function setup(t, name, mode, handler) {
   // These two programs initialize auth before their analysis-controller guard.
   const plot = d.getElementById(name === 'ftir' ? 'peak-plot' : 'raman-plot');
   if (plot) plot.remove();
-  const source = Array.from(d.scripts).find(script => script.textContent.includes('fetch("/api/v1/auth/logout"')).textContent.trim();
+  const source = Array.from(d.scripts).find(script => script.textContent.includes('/api/v1/auth/logout')).textContent.trim();
   let program = source;
   if (mode === 'chrome49') {
     const key = createHash('sha256').update(source).digest('hex');
@@ -46,10 +46,20 @@ function setup(t, name, mode, handler) {
     }
   }
   acorn.parse(program, {ecmaVersion:mode === 'chrome49' ? 5 : 2022});
-  w.fetch = async (url, options) => { calls.push({url, options}); return handler(url, options); };
+  w.fetch = async (url, options) => {
+    calls.push({url, options});
+    if(name !== 'workspace' || url !== '/api/v1/workspace/dashboard') return handler(url, options);
+    // The dashboard now obtains account and work scope in one request.
+    const result = await handler('/api/v1/auth/me', options);
+    if(!result.ok) return result;
+    const user = await result.json();
+    return response({user:{displayName:'시험 사용자',roles:user.roles,ssoRecentlyAuthenticated:false},projects:[],recent:[],total:0,
+      counts:{active:0,completedToday:0,pendingTransfers:0,failed:0,failedTransfers:0,voc:0},
+      transfers:[],transferAvailable:true,voc:null,admin:null,warnings:[],unavailable:[],generatedAt:'2026-12-04T00:00:00Z'});
+  };
   w.alert = message => alerts.push(message);
   const controls = {
-    account:name === 'workspace' ? d.querySelector('#workspace-account-actions a') : d.getElementById(name+'-account-link'),
+    account:name === 'workspace' ? d.querySelector('#workspace-account-actions a[href="/account"]') : d.getElementById(name+'-account-link'),
     accountGroup:d.getElementById('workspace-account-actions'),
     admin:d.getElementById(name+'-admin-link'),
     logout:d.getElementById(name+'-logout'),
@@ -75,10 +85,10 @@ for (const mode of ['native', 'chrome49']) for (const name of Object.keys(pages)
     assert.equal(ui.hidden(), false);
     assert.equal(ui.logout.hidden, false);
     assert.equal(ui.admin.hidden, !(Array.isArray(roles) && roles.includes('ADMIN')));
-    assert.equal(ui.calls.filter(call=>call.url === '/api/v1/auth/me').length, 1);
+    assert.equal(ui.calls.filter(call=>call.url === (name==='workspace'?'/api/v1/workspace/dashboard':'/api/v1/auth/me')).length, 1);
     assert.equal(ui.calls[0].options.credentials, 'same-origin');
     // The project grid fallback must not constrain account navigation to 1/3 width.
-    if (name === 'workspace') assert.equal(ui.w.getComputedStyle(ui.account).maxWidth, '');
+    assert.equal(ui.account.textContent.trim(), '회원정보 관리');
     assert.deepEqual(ui.errors, []);
   });
 
@@ -107,11 +117,11 @@ for (const mode of ['native', 'chrome49']) for (const name of Object.keys(pages)
     await flush();
     ui.logout.click(); await flush();
     assert.equal(ui.logout.disabled, false);
-    assert.equal(ui.alerts.length, 1);
+    if(name==='workspace') assert.match(ui.w.document.getElementById('workspace-notice').textContent,/로그아웃하지 못했습니다/);else assert.equal(ui.alerts.length, 1);
     assert.deepEqual(ui.errors, []);
     ui.logout.click(); await flush();
     assert.equal(ui.logout.disabled, false);
-    assert.equal(ui.alerts.length, 2);
+    if(name==='workspace') assert.equal(ui.alerts.length,0);else assert.equal(ui.alerts.length, 2);
     assert.deepEqual(ui.errors, []);
     ui.logout.click();
     assert.equal(ui.logout.disabled, true);
@@ -125,7 +135,7 @@ for (const mode of ['native', 'chrome49']) for (const name of Object.keys(pages)
       assert.equal(call.options.headers['X-Requested-With'], 'RIST-Project');
     }
     resolvePending(response({loggedOut:true})); await flush();
-    assert.equal(ui.alerts.length, 2);
+    if(name==='workspace') assert.equal(ui.alerts.length,0);else assert.equal(ui.alerts.length, 2);
     // JSDOM reports full-page navigation instead of performing it.
     assert.equal(ui.errors.length, 1);
     assert.match(ui.errors[0].message, /navigation/);

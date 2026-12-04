@@ -1682,10 +1682,10 @@ _PAGE_SHELL = """
     <span>Raw upload · preprocessing · peak preview</span>
   </div>
   <div class="raman-actions">
-    <a class="raman-clear-button" id="raman-home" href="/">홈</a>
+    <a class="raman-clear-button" id="raman-home" href="/" data-rist-nav="dashboard">대시보드</a>
     <span class="raman-status" id="raman-status">Raman raw 파일을 업로드하세요</span>
-    <a class="raman-clear-button" id="raman-admin-link" href="/operations" hidden>운영 관리</a>
-    <a class="raman-clear-button" href="/voc?project=RAMAN" target="_blank" rel="noopener">VOC · 의견 보내기</a>
+    <a class="raman-clear-button" id="raman-admin-link" href="/operations" hidden data-rist-nav="operations">운영 관리</a>
+    <a class="raman-clear-button" href="/voc?project=RAMAN" target="_blank" rel="noopener" data-rist-nav="voc">VOC 게시판</a>
     <label class="raman-origin-toggle" title="Origin 스타일 적용">
       <input type="checkbox" id="raman-origin" checked>
       <span>Origin 스타일</span>
@@ -1695,7 +1695,7 @@ _PAGE_SHELL = """
     <label class="raman-file-button" for="raman-file-input">Raw 파일 선택</label>
     <input class="raman-file-input" id="raman-file-input" type="file"
            accept=".txt,.csv,.tsv,.xlsx,.xlsm" multiple>
-    <a class="raman-clear-button" id="raman-account-link" href="/account" target="_blank" rel="noopener" hidden>회원정보 관리</a>
+    <a class="raman-clear-button" id="raman-account-link" href="/account" target="_blank" rel="noopener" hidden data-rist-nav="account">회원정보 관리</a>
     <button class="raman-clear-button" id="raman-logout" type="button" hidden>로그아웃</button>
   </div>
 </header>

@@ -11,6 +11,7 @@ body[data-rist-ui] button.danger,
 body[data-rist-ui] button.projectDanger,
 body[data-rist-ui] button.logout-button,
 body[data-rist-ui] a.button,
+body[data-rist-ui] a[data-rist-nav],
 body[data-rist-ui] .workspace-actions > a,
 body[data-rist-ui] .top-actions > a,
 body[data-rist-ui] .ahn-download,
@@ -62,7 +63,7 @@ body[data-rist-ui] button.policy-button {
 }
 body[data-rist-ui] button.primary,
 body[data-rist-ui] button[type="submit"],
-body[data-rist-ui] a.button:not(.secondary),
+body[data-rist-ui] a.button:not(.secondary):not([data-rist-nav]),
 body[data-rist-ui] .sw-primary,
 body[data-rist-ui] .sw-upload > .ftir-file-button,
 body[data-rist-ui] .sw-upload > .raman-file-button,
@@ -119,6 +120,7 @@ body[data-rist-ui] button.danger,
 body[data-rist-ui] button.projectDanger,
 body[data-rist-ui] button.logout-button,
 body[data-rist-ui] a.button,
+body[data-rist-ui] a[data-rist-nav],
 body[data-rist-ui] .workspace-actions > a,
 body[data-rist-ui] .top-actions > a,
 body[data-rist-ui] .ahn-download,
@@ -153,4 +155,15 @@ body[data-rist-ui] button.policy-button {
     padding-top: 11px;
     padding-bottom: 11px;
   }
+}
+
+/* Site navigation uses the same neutral treatment in each page header. */
+body[data-rist-ui] a[data-rist-nav] { flex-shrink: 0; }
+body[data-rist-ui] a[data-rist-nav]:hover { background: #edf4f8; border-color: #7f9caf; }
+body[data-rist-ui] a[data-rist-nav]:focus { outline: 2px solid #267da3; outline-offset: 2px; }
+
+/* Keep long member-management actions readable on narrow legacy layouts. */
+@media (max-width: 480px) {
+  body[data-rist-ui] .bulk-toolbar { display: flex; flex-wrap: wrap; }
+  body[data-rist-ui] .bulk-toolbar > * { flex: 0 1 100%; min-width: 0; max-width: 100%; }
 }

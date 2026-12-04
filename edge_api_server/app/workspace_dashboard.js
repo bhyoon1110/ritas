@@ -40,7 +40,7 @@
   }
   function alertRow(host,title,status,href,description){var a=node('a',host,undefined,'alert-row');a.href=safeLink(href);badge(a,status);node('div',a,title,'row-title');if(description)node('p',a,description);return a;}
   function render(){
-    var user=data.user,admin=!!user&&user.roles.indexOf('ADMIN')!==-1;
+    var user=data.user,admin=!!user&&Array.isArray(user.roles)&&user.roles.indexOf('ADMIN')!==-1;
     $('workspace-account-actions').hidden=!user;$('workspace-admin-link').hidden=!admin;
     $('workspace-greeting').textContent=user?user.displayName+'님의 보관 작업':'회원 인증이 꺼진 환경입니다. 표시되는 작업 범위를 확인하세요.';
     $('workspace-sso').hidden=!user;$('workspace-sso').textContent=user&&user.ssoRecentlyAuthenticated?'SSO 인증 유효 · 인증정보 확인 →':'전송 전 SSO 인증이 필요합니다 →';

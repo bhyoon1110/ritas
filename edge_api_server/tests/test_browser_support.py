@@ -222,7 +222,7 @@ def test_workspace_index_omits_permanent_browser_recommendation_but_keeps_adviso
     assert "Chrome" not in main
     assert "크롬" not in main
     for path in ("/ftir", "/raman", "/xrd", "/tem", "/operations", "/voc"):
-        assert f'href="{path}"' in main
+        assert f'href="{path}"' in html
     assert 'id="rist-browser-warning"' in html
     assert BROWSER_SUPPORT_SCRIPT in html
 

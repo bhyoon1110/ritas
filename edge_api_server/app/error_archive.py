@@ -918,14 +918,14 @@ _OPERATIONS_CONSOLE_HTML = r'''<!doctype html>
   </style>
 </head>
 <body data-default-tab="__DEFAULT_TAB__">
-  <header class="top"><h1>RIST 운영 관리</h1><div class="top-actions"><a href="/">작업 화면</a><a href="/account">내 계정</a><button class="logout-button" id="logout-button" type="button">로그아웃</button></div></header>
+  <header class="top"><h1>RIST 운영 관리</h1><div class="top-actions"><a href="/" data-rist-nav="dashboard">대시보드</a><a href="/account" data-rist-nav="account">회원정보 관리</a><button class="logout-button" id="logout-button" type="button">로그아웃</button></div></header>
   <main class="wrap">
     <nav class="tabs" aria-label="운영 관리 메뉴">
       <button type="button" class="tab" id="usage-tab" data-tab="usage">사용 기록</button>
       <button type="button" class="tab" id="errors-tab" data-tab="errors">오류 기록</button>
-      <a class="tab" href="/report-management">보고서/파일 관리</a>
+      <a class="tab" href="/report-management">보고서·파일 관리</a>
       <a class="tab" href="/admin/users">회원 관리</a>
-      <a class="tab" href="/voc">VOC 관리</a>
+      <a class="tab" href="/voc">VOC 게시판</a>
     </nav>
     <section class="filters">
       <details class="multi-filter" id="project" data-all-label="전체 프로젝트"><summary>전체 프로젝트</summary><div class="multi-menu">

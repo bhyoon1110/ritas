@@ -1760,10 +1760,10 @@ _PAGE_SHELL = """
     <span>스펙트럼 분석</span>
   </div>
   <div class="ftir-app-actions">
-    <a class="ftir-clear-button" id="ftir-home" href="/">홈</a>
+    <a class="ftir-clear-button" id="ftir-home" href="/" data-rist-nav="dashboard">대시보드</a>
     <span class="ftir-status" id="ftir-status">대기</span>
-    <a class="ftir-clear-button" id="ftir-admin-link" href="/operations" hidden>운영 관리</a>
-    <a class="ftir-clear-button" href="/voc?project=FTIR" target="_blank" rel="noopener">VOC · 의견 보내기</a>
+    <a class="ftir-clear-button" id="ftir-admin-link" href="/operations" hidden data-rist-nav="operations">운영 관리</a>
+    <a class="ftir-clear-button" href="/voc?project=FTIR" target="_blank" rel="noopener" data-rist-nav="voc">VOC 게시판</a>
     <label class="ftir-origin-toggle" title="Origin 스타일 적용">
       <input type="checkbox" id="ftir-origin" checked>
       <span>Origin 스타일</span>
@@ -1775,7 +1775,7 @@ _PAGE_SHELL = """
       <input id="ftir-file-input" class="ftir-file-input" type="file"
              accept=".dpt" multiple>
     </label>
-    <a class="ftir-clear-button" id="ftir-account-link" href="/account" target="_blank" rel="noopener" hidden>회원정보 관리</a>
+    <a class="ftir-clear-button" id="ftir-account-link" href="/account" target="_blank" rel="noopener" hidden data-rist-nav="account">회원정보 관리</a>
     <button type="button" class="ftir-clear-button" id="ftir-logout" hidden>로그아웃</button>
   </div>
 </header>

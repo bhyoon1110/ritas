@@ -146,10 +146,10 @@ export async function mountShell() {
   nav.innerHTML =
     '<div class="shellTop"><div class="shellBrand">XRD 분석·보고서</div>' +
     '<label class="shellLabel">프로젝트<select id="shellProject" aria-label="프로젝트"></select></label><button id="shellProjectManage" type="button">프로젝트 관리</button>' +
-    '<div class="shellActions"><a id="shellHome" class="shellHome" href="/">홈</a>' +
+    '<div class="shellActions"><a id="shellHome" class="shellHome" href="/" data-rist-nav="dashboard">대시보드</a>' +
     '<span id="shellState" class="shellState"></span><button id="shellReset" type="button" title="저장된 자료를 보존하고 새 작업 시작">초기화</button>' +
-    '<a id="shellHistory" href="/my/reports">내 보고서 이력</a><a id="shellAccountLink" href="/account">회원정보·SSO 인증</a>' +
-    '<a id="shellVoc" href="/voc?project=XRD">VOC 게시판</a><button type="button" id="ristLogout">로그아웃</button></div></div>' +
+    '<a id="shellHistory" href="/my/reports" data-rist-nav="history">내 보고서 이력</a><a id="shellAccountLink" href="/account" data-rist-nav="account">회원정보 관리</a>' +
+    '<a id="shellVoc" href="/voc?project=XRD" data-rist-nav="voc">VOC 게시판</a><button type="button" id="ristLogout">로그아웃</button></div></div>' +
     '<div id="shellSteps" class="shellSteps"></div>';
   body.append(nav, main);
   nav.querySelectorAll('.shellActions a').forEach((link) => {

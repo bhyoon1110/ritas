@@ -47,7 +47,7 @@ dialog{width:min(780px,calc(100% - 24px));max-height:90vh;max-height:90dvh;borde
 @media print{.top .actions,.filters,#create-panel,.pagination,.dialog-head .close,.admin-form,#confirm-form{display:none!important}}
 </style></head><body>
 <header class="top"><div><h1 id="page-title">VOC · 불편사항 및 개선의견</h1><p class="muted" id="scope-note"></p></div>
-<nav class="actions" aria-label="VOC 메뉴"><a class="button" href="/">실험 선택</a><a class="button" href="/operations" id="admin-link" hidden>운영 관리</a><a class="button" href="/account">내 계정</a><button type="button" id="logout">로그아웃</button></nav></header>
+<nav class="actions" aria-label="VOC 메뉴"><a class="button" href="/" data-rist-nav="dashboard">대시보드</a><a class="button" href="/operations" id="admin-link" hidden data-rist-nav="operations">운영 관리</a><a class="button" href="/account" data-rist-nav="account">회원정보 관리</a><button type="button" id="logout">로그아웃</button></nav></header>
 <main>
 <p class="workflow">접수 → 조치 중 → 조치 완료 → 작성자 확인 완료</p>
 <div id="page-notice" class="notice" role="status" aria-live="polite" hidden></div>

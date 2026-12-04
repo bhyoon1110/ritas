@@ -48,7 +48,7 @@ for (const mode of Object.keys(programs)) {
   test(`${mode}: visible home link respects unsaved-work guard`, async t => {
     const ui=setup(t,mode,()=>response([])); await flush();
     const home=ui.d.getElementById('shellHome');
-    assert.equal(home.getAttribute('href'),'/'); assert.equal(home.textContent,'홈');
+    assert.equal(home.getAttribute('href'),'/'); assert.equal(home.textContent,'대시보드');
     assert.equal(ui.d.querySelector('.shellTop').firstElementChild.className,'shellBrand');
     assert.equal(home.parentElement.className,'shellActions');
     assert.equal(home.parentElement.firstElementChild,home);
@@ -167,7 +167,7 @@ for (const mode of Object.keys(programs)) {
     assert.equal(ui.d.getElementById('shellAccountToggle'), null);
     assert.equal(ui.d.getElementById('shellSettings'), null);
     assert.equal(actions.querySelector('a[href="/my/reports"]').textContent, '내 보고서 이력');
-    assert.match(actions.querySelector('a[href="/account"]').textContent, /SSO/);
+    assert.equal(actions.querySelector('a[href="/account"]').textContent, '회원정보 관리');
     assert.equal(actions.querySelector('a[href="/voc?project=XRD"]').textContent, 'VOC 게시판');
     const button=ui.d.getElementById('ristLogout');
     assert.equal(button.parentElement,actions);

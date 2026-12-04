@@ -18,6 +18,14 @@ const ready=new Promise((resolve,reject)=>{let data='';server.stdout.on('data',c
     await page.goto(origin+'/'+name+(legacy?'?legacy=1':''));
     assert.equal(await page.locator('#rist-ui-controls').count(),1,name+' stylesheet');
     assert.equal(await page.locator('body[data-rist-ui]').count(),1,name+' scope');
+    const destinations={dashboard:['/','대시보드'],account:['/account','회원정보 관리'],history:['/my/reports','내 보고서 이력'],operations:['/operations','운영 관리'],voc:['/voc','VOC 게시판'],reports:['/report-management','보고서·파일 관리'],users:['/admin/users','회원 관리']};
+    for(const link of await page.locator('a[data-rist-nav]').all()){
+     const kind=await link.getAttribute('data-rist-nav'),expected=destinations[kind];assert(expected,name+' known navigation');
+     assert.equal((await link.textContent()).trim(),expected[1],name+' consistent navigation label');
+     assert.equal(new URL(await link.getAttribute('href'),origin).pathname,expected[0],name+' navigation destination');
+    }
+    const home=page.locator('a[data-rist-nav="dashboard"]').first();
+    if(await home.count())assert(await home.evaluate(a=>a.parentElement.querySelector('[data-rist-nav]')===a),name+' dashboard first in navigation');
     const result=await page.locator(selectors).evaluateAll((nodes,min)=>nodes.filter(n=>n.getBoundingClientRect().height&&getComputedStyle(n).visibility!=='hidden').map(n=>{
      const r=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.textContent||n.title).trim().slice(0,60),height:r.height,radius:c.borderRadius,font:c.fontSize,clipped:n.scrollWidth>n.clientWidth+2,tooSmall:r.height<min-1};
     }).filter(n=>n.tooSmall||n.clipped||n.radius!=='6px'||parseFloat(n.font)<12),width<=640?44:36);

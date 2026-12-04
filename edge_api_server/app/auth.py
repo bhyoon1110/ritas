@@ -1391,12 +1391,12 @@ def _account_page(context: AuthContext, settings: Settings) -> str:
         sso_control = f'<a class="button" href="/auth/sso/start?returnTo=/account">{escape(settings.sso_provider_name)} 연결 / 재인증</a>'
     else:
         sso_control = '<p class="error">지원하지 않는 SSO 연동 방식이 설정되어 있습니다.</p>'
-    body = f"""<section class="panel"><div class="row" style="justify-content:space-between"><div><h1>내 계정</h1><p><strong>{escape(context.display_name)}</strong> · 로그인 ID {escape(context.login_id)}</p></div><nav class="row" aria-label="회원정보 메뉴"><a class="button secondary" id="account-dashboard" href="/">대시보드</a><a class="button secondary" href="/my/reports">내 보고서 이력</a><button class="secondary" id="logout" type="button">로그아웃</button></nav></div>
+    body = f"""<section class="panel"><div class="row" style="justify-content:space-between"><div><h1>회원정보 관리</h1><p><strong>{escape(context.display_name)}</strong> · 로그인 ID {escape(context.login_id)}</p></div><nav class="row" aria-label="회원정보 메뉴"><a class="button secondary" id="account-dashboard" href="/" data-rist-nav="dashboard">대시보드</a><a class="button secondary" href="/my/reports" data-rist-nav="history">내 보고서 이력</a><button class="secondary" id="logout" type="button">로그아웃</button></nav></div>
 <div class="settings-grid"><form class="settings-card" id="profile-form" method="post" action="/account" accept-charset="UTF-8"><h2>회원정보 수정</h2><label>로그인 ID</label><input value="{escape(context.login_id)}" disabled><label>이름</label><input name="displayName" maxlength="100" value="{escape(context.display_name)}" required><label>이메일 (선택)</label><input name="email" type="email" maxlength="255" value="{escape(context.email or '')}"><p id="profile-message"></p><button type="submit">회원정보 저장</button></form>
 <form class="settings-card" id="password-form" method="post" action="/account" accept-charset="UTF-8"><h2>비밀번호 변경</h2><label>현재 비밀번호</label><input name="currentPassword" type="password" autocomplete="current-password" required><label>새 비밀번호</label><input name="newPassword" type="password" autocomplete="new-password" minlength="10" required><label>새 비밀번호 확인</label><input name="confirmPassword" type="password" autocomplete="new-password" minlength="10" required><p class="muted">변경 후 모든 기기에서 로그아웃되며 SSO 인증도 다시 필요합니다.</p><p id="password-message"></p><button type="submit">비밀번호 변경</button></form></div>
 <h2>승인된 프로젝트</h2><div class="row">{project_links}</div><section id="sso-auth"><h2>보고서 전송 인증</h2><p class="muted">다른 기기에서도 같은 회원으로 다시 로그인하면 유효기간이 남은 SSO 인증을 이어서 사용합니다. 재접속만으로 인증 유효기간이 늘어나지는 않습니다.</p><p>사내 SSO: <strong id="sso-link-state">{sso_text}</strong><br>최근 전송 인증: <strong id="sso-valid-state">{'유효' if data['ssoRecentlyAuthenticated'] else '재인증 필요'}</strong><br>인증 유효기간: <span id="sso-valid-minutes">{data['ssoValidMinutes']}</span>분<br>현재 인증 만료: <span id="sso-expires-at">{escape(data['ssoExpiresAt'] or '인증 필요')}</span></p>
 {sso_control}<p class="muted">SSO 인증을 초기화하면 모든 기기에서 다시 인증해야 합니다. 현재 로컬 로그인과 작성 중인 보고서는 유지됩니다.</p><button class="secondary" id="sso-reset" type="button">내 SSO 인증 초기화</button><p id="sso-reset-message" role="status" aria-live="polite"></p></section>
-{'<h2>관리</h2><div class="row"><a class="button secondary" href="/admin/users">회원·권한 관리</a><a class="button secondary" href="/operations">운영 관리</a></div>' if context.is_admin else ''}
+{'<h2>관리</h2><div class="row"><a class="button secondary" href="/admin/users">회원·권한 관리</a><a class="button secondary" href="/operations" data-rist-nav="operations">운영 관리</a></div>' if context.is_admin else ''}
 </section><script>
 const profileForm=document.getElementById('profile-form'),passwordForm=document.getElementById('password-form'),ssoForm=document.getElementById('sso-form');
 async function jsonRequest(url,body){{const response=await fetch(url,{{method:url.endsWith('/password')?'POST':'PATCH',headers:{{'Content-Type':'application/json','X-Requested-With':'RIST-Account'}},body:JSON.stringify(body)}});const data=await response.json().catch(()=>({{}}));if(!response.ok)throw new Error(data.message||'요청을 처리하지 못했습니다.');return data}}
@@ -1408,7 +1408,7 @@ document.getElementById('sso-reset').onclick=async()=>{{if(!confirm('모든 기�
 refreshSsoStatus().catch(()=>{{}});window.addEventListener('focus',()=>refreshSsoStatus().catch(()=>{{}}));setInterval(()=>{{if(!document.hidden)refreshSsoStatus().catch(()=>{{}})}},30000);
 document.getElementById('logout').onclick=async()=>{{await fetch('/api/v1/auth/logout',{{method:'POST',headers:{{'X-Requested-With':'RIST-Account'}}}});location.href='/login';}};
 </script>"""
-    return _page("내 계정", body)
+    return _page("회원정보 관리", body)
 
 
 def _admin_page() -> str:
@@ -1419,9 +1419,9 @@ def _admin_page() -> str:
 @media(max-width:900px){.admin-top{padding:12px 14px;align-items:flex-start}.admin-top .top-actions{width:100%}.admin-top h1{font-size:19px}.admin-content{padding:14px}.admin-summary{grid-template-columns:repeat(2,1fr)}.admin-filter{grid-template-columns:1fr}.bulk-toolbar{grid-template-columns:1fr 1fr}.bulk-selection{grid-column:1/-1}.bulk-toolbar select{grid-column:1/-1}.admin-panel{padding:13px}.member-drawer{padding:16px}.drawer-actions{bottom:-16px;margin:18px -16px -16px;padding:12px 16px}}
 </style>
 <div class="admin-shell">
-  <header class="admin-top"><div><h1>RIST 운영 관리</h1><span class="muted">회원 승인과 접근·전송 권한 관리</span></div><div class="top-actions"><a href="/">작업 화면</a><a href="/account">내 계정</a><button class="logout-button" id="logout-button" type="button">로그아웃</button></div></header>
+  <header class="admin-top"><div><h1>RIST 운영 관리</h1><span class="muted">회원 승인과 접근·전송 권한 관리</span></div><div class="top-actions"><a href="/" data-rist-nav="dashboard">대시보드</a><a href="/account" data-rist-nav="account">회원정보 관리</a><button class="logout-button" id="logout-button" type="button">로그아웃</button></div></header>
   <div class="admin-content">
-  <nav class="admin-tabs" aria-label="운영 관리 메뉴"><a class="admin-tab" href="/operations">사용 기록</a><a class="admin-tab" href="/errors">오류 기록</a><a class="admin-tab" href="/report-management">보고서/파일 관리</a><a class="admin-tab active" href="/admin/users" aria-current="page">회원 관리</a><a class="admin-tab" href="/voc">VOC 관리</a></nav>
+  <nav class="admin-tabs" aria-label="운영 관리 메뉴"><a class="admin-tab" href="/operations">사용 기록</a><a class="admin-tab" href="/errors">오류 기록</a><a class="admin-tab" href="/report-management">보고서·파일 관리</a><a class="admin-tab active" href="/admin/users" aria-current="page">회원 관리</a><a class="admin-tab" href="/voc">VOC 게시판</a></nav>
   <section class="admin-panel">
     <h2>회원 관리</h2><p class="muted">가입 승인, 프로젝트 접근권한, 관리자·보고서 전송 역할과 SSO 인증 상태를 확인하고 변경합니다.</p>
     <p id="message" class="message" hidden></p>
@@ -1569,12 +1569,12 @@ def install_auth(app: FastAPI, settings: Settings, database: Database) -> None:
         if _admin_path(request.url.path) and not context.is_admin:
             if api_response:
                 return error_response(request, ApiException(403, "ADMIN_REQUIRED", "관리자 권한이 필요합니다."))
-            return HTMLResponse(_page("접근 거부", '<section class="panel"><h1>접근 권한이 없습니다.</h1><a class="button" href="/account">내 계정</a></section>'), status_code=403)
+            return HTMLResponse(_page("접근 거부", '<section class="panel"><h1>접근 권한이 없습니다.</h1><a class="button" href="/account" data-rist-nav="account">회원정보 관리</a></section>'), status_code=403)
         project = project_for_path(request.url.path)
         if project and not context.is_admin and project not in context.projects:
             if api_response:
                 return error_response(request, ApiException(403, "PROJECT_ACCESS_DENIED", "관리자에게 프로젝트 접근 권한을 요청하세요."))
-            return HTMLResponse(_page("승인 필요", '<section class="panel"><h1>프로젝트 승인이 필요합니다.</h1><p>관리자에게 접근 권한을 요청하세요.</p><a class="button" href="/account">내 계정</a></section>'), status_code=403)
+            return HTMLResponse(_page("승인 필요", '<section class="panel"><h1>프로젝트 승인이 필요합니다.</h1><p>관리자에게 접근 권한을 요청하세요.</p><a class="button" href="/account" data-rist-nav="account">회원정보 관리</a></section>'), status_code=403)
         return await call_next(request)
 
     @router.get("/login", response_class=HTMLResponse, include_in_schema=False)
@@ -1640,7 +1640,7 @@ def install_auth(app: FastAPI, settings: Settings, database: Database) -> None:
                 '<div class="panel"><h1>브라우저 확인이 필요합니다.</h1>'
                 '<p>회원정보·비밀번호 변경과 SSO 인증에는 최신 브라우저와 JavaScript가 필요합니다. '
                 '요청한 변경이나 인증은 처리하지 않았습니다.</p>'
-                '<a class="button" href="/account">내 계정으로 돌아가기</a></div>',
+                '<a class="button" href="/account">회원정보 관리로 돌아가기</a></div>',
                 auth_form=True,
             ),
             status_code=409,

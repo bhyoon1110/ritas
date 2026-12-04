@@ -1706,13 +1706,13 @@ def build_ahn_page(resume_owner: str = "anonymous") -> str:
         <span>folder upload · OCR · PowerPoint report</span>
       </div>
       <div class="ahn-actions">
-        <a class="ahn-download" id="ahn-home" href="/">홈</a>
+        <a class="ahn-download" id="ahn-home" href="/" data-rist-nav="dashboard">대시보드</a>
         <button type="button" id="ahn-history-open">작업 이력</button>
-        <a class="ahn-download" id="ahn-admin-link" href="/operations" hidden>운영 관리</a>
-        <a class="ahn-download" href="/voc?project=TEM" target="_blank" rel="noopener">VOC · 의견 보내기</a>
+        <a class="ahn-download" id="ahn-admin-link" href="/operations" hidden data-rist-nav="operations">운영 관리</a>
+        <a class="ahn-download" href="/voc?project=TEM" target="_blank" rel="noopener" data-rist-nav="voc">VOC 게시판</a>
         <button type="submit" form="ahn-form" class="primary" id="ahn-run" disabled>보고서 생성</button>
         <button type="button" id="ahn-clear">초기화</button>
-        <a class="ahn-download" id="ahn-account-link" href="/account" target="_blank" rel="noopener" hidden>회원정보 관리</a>
+        <a class="ahn-download" id="ahn-account-link" href="/account" target="_blank" rel="noopener" hidden data-rist-nav="account">회원정보 관리</a>
         <button type="button" id="ahn-logout" hidden>로그아웃</button>
       </div>
     </header>

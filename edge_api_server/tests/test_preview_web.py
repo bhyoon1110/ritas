@@ -16,7 +16,7 @@ from app.preview_web import build_workspace_index, create_preview_app
 def test_workspace_index_exposes_authenticated_account_actions() -> None:
     page = build_workspace_index()
     assert 'id="workspace-account-actions" aria-label="회원 메뉴" hidden' in page
-    assert '<a href="/account">회원정보 관리</a>' in page
+    assert '<a href="/account" data-rist-nav="account">회원정보 관리</a>' in page
     assert '<nav class="workspace-projects" aria-label="실험 메뉴">' in page
     assert 'id="workspace-logout">로그아웃</button>' in page
     assert 'id="workspace-admin-link" href="/operations" hidden' in page
@@ -77,4 +77,4 @@ def test_edge_app_root_serves_workspace_index(tmp_path) -> None:
     assert "사용 기록" in operations.text
     assert "오류 기록" in operations.text
     assert errors.status_code == 200
-    assert '<a href="/">작업 화면</a>' in errors.text
+    assert '<a href="/" data-rist-nav="dashboard">대시보드</a>' in errors.text
