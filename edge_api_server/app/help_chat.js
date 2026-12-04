@@ -32,14 +32,14 @@
     if(pending)return;var question=String(text===undefined?input.value:text).trim();if(!question){input.focus();return;}
     if(question.length>1000){status.textContent='질문을 1000자 이내로 입력하세요.';return;}
     context=currentContext();contextLabel.textContent=names[context]+' · 사용법 자료를 찾아 안내합니다';
-    var history=transcript.slice(-4).map(function(t){return {role:t.role,content:t.content.slice(0,1500)};});
-    message(question,true);input.value='';pending=true;send.textContent='취소';send.setAttribute('aria-label','답변 요청 취소');panel.setAttribute('aria-busy','true');status.textContent='관련 사용법을 찾고 로컬 LLM에 묻는 중…';
+    var history=transcript.slice(-6).map(function(t){return {role:t.role,content:t.content.slice(0,t.role==='assistant'?600:300)};});
+    message(question,true);input.value='';pending=true;send.textContent='취소';send.setAttribute('aria-label','답변 요청 취소');panel.setAttribute('aria-busy','true');status.textContent='이전 대화와 사용법을 읽고 답변하는 중…';
     xhr=new XMLHttpRequest();xhr.open('POST','/api/v1/help/chat',true);xhr.setRequestHeader('Content-Type','application/json');xhr.setRequestHeader('X-Requested-With','RIST-Help');xhr.timeout=60000;
     xhr.onload=function(){var response,code=xhr.status;try{response=JSON.parse(xhr.responseText);}catch(_){}ready();
       if(code>=200&&code<300&&response&&typeof response.answer==='string'){
         transcript.push({role:'user',content:question},{role:'assistant',content:response.answer});transcript=transcript.slice(-6);
-        message(response.answer,false,response);status.textContent=response.mode==='llm'?'답변 완료 · 아래 참고 도움말에서 확인하세요.':response.reason==='no_match'?'화면·버튼 이름을 더 알려주세요.':'기본 도움말 안내 · LLM 응답을 사용할 수 없어 자료를 직접 보여드립니다.';
-      }else{input.value=question;status.textContent=code===401?'로그인 상태를 확인한 뒤 다시 질문하세요.':code===413||code===422?'질문 내용을 줄인 뒤 다시 보내 주세요.':'도움말 연결에 실패했습니다. 잠시 후 다시 보내 주세요.';}
+        message(response.answer,false,response);status.textContent=response.mode==='llm'?(response.kind==='clarify'?'추가 정보를 알려주시면 이어서 안내하겠습니다.':response.sources&&response.sources.length?'답변 완료 · 아래 참고 도움말에서 확인하세요.':'이어서 질문해 주세요.'):response.reason==='busy'?'대화형 안내가 사용 중입니다. 잠시 후 다시 질문해 주세요.':'대화형 안내 연결 확인 필요 · 기본 도움말 안내';
+      }else{input.value=question;status.textContent=code===401?'로그인 상태를 확인한 뒤 다시 질문하세요.':code===400||code===413||code===422?'질문 내용을 줄인 뒤 다시 보내 주세요.':'도움말 연결에 실패했습니다. 잠시 후 다시 보내 주세요.';}
     };
     xhr.onerror=xhr.ontimeout=function(){ready();input.value=question;status.textContent='응답이 지연되거나 연결이 끊겼습니다. 잠시 후 다시 보내 주세요.';};
     xhr.send(JSON.stringify({question:question,context:context,history:history}));

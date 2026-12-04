@@ -30,20 +30,46 @@ class Model:
     def __enter__(self):return self
     def __exit__(self,*args):pass
     def build_request_payload(self,system,user,**kwargs):
-        self.calls.append((system,json.loads(user),self.args));return {}
-    def chat_completion(self,payload):return self.content,{}
+        return {'messages':[{'role':'system','content':system},{'role':'user','content':user}]}
+    def chat_completion(self,payload):
+        self.calls.append((payload,self.args));return self.content,{}
 
-def test_llm_only_receives_bundled_help_and_bounded_explicit_history(monkeypatch):
+def test_llm_reads_manual_even_without_keyword_hits_and_keeps_real_dialogue(monkeypatch):
     monkeypatch.setattr(h,'LocalLlmClient',Model);Model.calls=[]
-    payload=h.HelpQuestion(question='피크 삭제',context='FTIR',history=[h.Turn(role='assistant',content='x'*1400)])
+    history=[h.Turn(role=role,content=text) for role,text in [
+        ('user','ftir에서 그래프 한개씩 이동 어떻게해?'), ('assistant','Y 이동을 켜고 곡선을 드래그하세요.'),
+        ('user','스택 꺼도 돼?'), ('assistant','스택을 꺼도 이동할 수 있습니다.'),
+        ('user','측정값도 변해?'), ('assistant','표시 위치만 바뀝니다.')]]
+    payload=h.HelpQuestion(question='그건 어떻게 끝내?',context='FTIR',history=history)
     result=h.answer(Settings(storage_root=Path('/tmp/rist-help-unused')),payload)
-    assert result['mode']=='llm';assert result['sources'][0]['id']=='peak-delete'
-    system,evidence,args=Model.calls[0]
-    assert len(evidence['history'][0]['content'])==300
-    assert set(evidence)=={'question','context','history','help'}
-    assert args[2]<=25 and args[4]<=800
-    assert '도움말에 없는' in system
-    assert all(set(row)=={'id','title','text'} for row in evidence['help'])
+    assert result['mode']=='llm'
+    request,args=Model.calls[0];messages=request['messages']
+    assert messages[1:-1]==[t.model_dump() for t in history]
+    assert 'ftir-y-move' in messages[0]['content'] and 'raman-ratio' in messages[0]['content']
+    assert json.loads(messages[-1]['content'])=={'currentScreen':'FTIR','question':'그건 어떻게 끝내?'}
+    assert args[2]<=25 and args[4]<=900
+    # No lexical match must still reach the model, including another experiment.
+    bare=h.HelpQuestion(question='안녕',context='XRD')
+    assert not h.retrieve(bare)
+    assert h.answer(Settings(storage_root=Path('/tmp/rist-help-unused')),bare)['mode']=='llm'
+    assert len(Model.calls)==2
+
+
+def test_history_budget_preserves_complete_recent_exchanges():
+    payload=h.HelpQuestion(question='그리고?',history=[h.Turn(role=r,content=c) for r,c in
+        [('user','가'*1500),('assistant','나'*1500)]*3])
+    result=h.conversation(payload)
+    assert len(result)==4 and sum(len(t['content']) for t in result)==1800
+    assert [t['role'] for t in result]==['user','assistant','user','assistant']
+    assert h.conversation(h.HelpQuestion(question='안녕',history=[h.Turn(role='assistant',content='orphan')]))==[]
+
+
+@pytest.mark.parametrize('kind',['clarify','conversation','out_of_scope'])
+def test_citation_free_conversation_is_valid_but_uncited_instructions_are_not(kind):
+    value=h.checked_answer(json.dumps({'answer':'어떤 실험 화면에서 작업 중이신가요?','kind':kind,'sourceIds':[]}))
+    assert value['mode']=='llm' and value['kind']==kind and value['sources']==[]
+    assert h.checked_answer(json.dumps({'answer':'설정하세요','kind':'answer','sourceIds':[]})) is None
+    assert h.checked_answer(json.dumps({'answer':'안내','kind':kind,'sourceIds':['fake']})) is None
 
 @pytest.mark.parametrize('content', ['not json','null','{}',json.dumps({'answer':'invented','sourceIds':['fake']}),json.dumps({'answer':'x','sourceIds':['peak-delete',{}]}),json.dumps({'answer':'x'*3001,'sourceIds':['peak-delete']})])
 def test_invalid_response_falls_back(monkeypatch,content):
@@ -61,7 +87,9 @@ def test_unavailable_busy_and_unknown(monkeypatch):
     h._slots.acquire()
     try:assert h.answer(Settings(storage_root=Path('/tmp/rist-help-unused')),q)['reason']=='busy'
     finally:h._slots.release()
-    assert h.answer(Settings(storage_root=Path('/tmp/rist-help-unused')),h.HelpQuestion(question='날씨'))['reason']=='no_match'
+    result=h.answer(Settings(storage_root=Path('/tmp/rist-help-unused')),h.HelpQuestion(question='날씨'))
+    assert result['reason']=='unavailable' and '연결' in result['answer']
+    assert '관련 사용법을 찾지 못했습니다' not in result['answer']
 
 def app(auth=False):
     api=FastAPI();api.state.settings=Settings(storage_root=Path('/tmp/rist-help-unused'),auth_enabled=auth)
@@ -100,3 +128,4 @@ def test_endpoint_auth_size_and_validation(monkeypatch):
 def test_topics_have_unique_ids_and_maintenance_sources():
     rows=h.topics();assert len({r['id'] for r in rows})==len(rows)
     assert all(r['title'] and r['text'] and r['source'] for r in rows)
+    assert len(h.manual_text())<7500  # Review the deployed 8192-token budget when the manual grows.

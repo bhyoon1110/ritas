@@ -33,6 +33,19 @@ test('auth/network failures retain the question, cancel clears busy, Esc does no
  let escaped=false;h.w.addEventListener('keydown',()=>escaped=true);h.q('textarea').dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));assert(h.q('#rist-help-panel').hidden);assert(!escaped);
 });
 test('history and rendered messages stay bounded',t=>{
- const h=setup(t,'tem');for(let i=0;i<24;i++){h.ask('의뢰 조회 '+i);const r=h.requests[i];assert(r.payload.history.length<=4);r.respond(h.answer);}
+ const h=setup(t,'tem');for(let i=0;i<24;i++){h.ask('의뢰 조회 '+i);const r=h.requests[i];assert(r.payload.history.length<=6);r.respond(h.answer);}
  assert(h.q('.rh-log').children.length<=32);assert.equal(h.requests[23].payload.context,'TEM');
+});
+
+test('clarifying replies without sources remain conversational across three exchanges',t=>{
+ const h=setup(t);h.ask('어떻게 해?');h.requests[0].respond({answer:'어떤 실험을 사용 중이신가요?',mode:'llm',kind:'clarify',sources:[]});
+ assert.match(h.q('.rh-status').textContent,/이어서/);assert.equal(h.q('summary'),null);
+ h.ask('FTIR');h.requests[1].respond(h.answer);h.ask('스택 꺼도 돼?');h.requests[2].respond(h.answer);
+ h.ask('그거 끝내려면?');const history=h.requests[3].payload.history;assert.equal(history.length,6);assert.equal(history[0].content,'어떻게 해?');
+ assert.equal(history[1].content,'어떤 실험을 사용 중이신가요?');
+});
+
+test('long Korean conversations remain within the API body limit',t=>{
+ const h=setup(t);for(let i=0;i<5;i++){h.ask('가'.repeat(1000));const r=h.requests[i];assert(Buffer.byteLength(JSON.stringify(r.payload))<24000);r.respond({...h.answer,answer:'나'.repeat(3000)});}
+ assert.equal(h.requests[4].payload.history.length,6);for(const turn of h.requests[4].payload.history)assert(turn.content.length<=(turn.role==='user'?300:600));
 });

@@ -13,6 +13,7 @@ assert(origin&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin),'isolated loopback RIS
   await page.route('**/api/v1/help/chat',async route=>{
    const value=route.request().postDataJSON();requests.push(value);assert.deepEqual(Object.keys(value).sort(),['context','history','question']);assert.equal(value.context,kind);
    if(mode==='wait'){held=route;return;}
+   if(mode==='clarify')return route.fulfill({contentType:'application/json',body:JSON.stringify({answer:'어떤 작업을 하려는 건가요?',mode:'llm',kind:'clarify',sources:[],reason:''})});
    if(mode==='error')return route.fulfill({status:401,contentType:'application/json',body:'{}'});
    return route.fulfill({contentType:'application/json',body:JSON.stringify({answer:'피크 삭제 모드에서 라벨을 클릭하고 Esc로 종료하세요. <img src=x>',mode:mode,sources:[{id:'peak-delete',title:'피크 삭제',text:'점 또는 라벨을 클릭합니다. <script>test</script>'}],reason:mode==='manual'?'unavailable':''})});
   });
@@ -27,6 +28,8 @@ assert(origin&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin),'isolated loopback RIS
    await ask('피크 삭제 방법');assert.equal(requests[0].history.length,0);assert.equal(await panel.locator('img,script').count(),0);await panel.locator('summary').click();assert.match(await panel.textContent(),/<script>/);
    await page.getByRole('button',{name:'도움말 닫기',exact:true}).click();assert(await panel.isHidden());await launcher.click();assert.match(await panel.textContent(),/피크 삭제 모드/);
    mode='manual';await ask('그건 어디에 있나요?');assert.equal(requests[1].history.length,2);
+   mode='clarify';await input.fill('잘 모르겠어');await page.getByRole('button',{name:'질문 보내기',exact:true}).click();await page.locator('.rh-status').filter({hasText:'이어서 안내'}).waitFor();
+   mode='llm';await ask('그래프를 한 개씩 옮기고 싶어');assert.equal(requests[3].history.length,6);assert.equal(requests[3].history[5].content,'어떤 작업을 하려는 건가요?');
    mode='error';await input.fill('다시 조회');await page.getByRole('button',{name:'질문 보내기',exact:true}).click();await page.locator('.rh-status').filter({hasText:'로그인 상태'}).waitFor();assert.equal(await input.inputValue(),'다시 조회');
    mode='wait';await page.getByRole('button',{name:'질문 보내기',exact:true}).click();await page.getByRole('button',{name:'답변 요청 취소',exact:true}).waitFor();await page.getByRole('button',{name:'답변 요청 취소',exact:true}).click();await page.locator('.rh-status').filter({hasText:'질문을 취소'}).waitFor();if(held)await held.abort().catch(()=>{});
    await page.getByRole('button',{name:'새 대화',exact:true}).click();mode='llm';await ask('처음부터');assert.equal(requests[requests.length-1].history.length,0);
