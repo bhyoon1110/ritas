@@ -15,6 +15,7 @@ import re
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, HTMLResponse
 from starlette.datastructures import Headers, MutableHeaders
+from .help_chat import is_help_page, with_help_chat, router as help_router
 
 ASSET_ROOT = Path(__file__).parent / "static" / "chrome49"
 ASSET_PREFIX = "/assets/browser-compat/"
@@ -77,7 +78,11 @@ class BrowserCompatibilityMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not (scope["path"] in UI_PATHS or scope["path"].startswith(("/reports/", "/error-feedback/"))):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        negotiate = scope["path"] in UI_PATHS or scope["path"].startswith(("/reports/", "/error-feedback/"))
+        help_page = is_help_page(scope["path"])
+        if not (negotiate or help_page):
             return await self.app(scope, receive, send)
         request_headers = Headers(scope=scope)
         profile = browser_profile(request_headers.get("user-agent", ""), request_headers.get("sec-ch-ua", ""))
@@ -91,7 +96,7 @@ class BrowserCompatibilityMiddleware:
                 headers.add_vary_header("User-Agent")
                 headers.add_vary_header("Sec-CH-UA")
                 headers["X-RIST-Browser-Profile"] = profile
-                if profile == "chrome49" and message["status"] == 200 and "text/html" in headers.get("content-type", ""):
+                if (profile == "chrome49" and negotiate or help_page) and message["status"] == 200 and "text/html" in headers.get("content-type", ""):
                     start = message
                     return
             elif message["type"] == "http.response.body" and start is not None:
@@ -99,7 +104,12 @@ class BrowserCompatibilityMiddleware:
                 if message.get("more_body", False):
                     return
                 try:
-                    result = compatible_html(body.decode("utf-8")).encode("utf-8")
+                    html = body.decode("utf-8")
+                    if profile == "chrome49" and negotiate:
+                        html = compatible_html(html)
+                    if help_page:
+                        html = with_help_chat(html)
+                    result = html.encode("utf-8")
                 except (OSError, ValueError, KeyError):
                     logger.exception("Chrome 49 compatibility assets are missing or out of date")
                     start["status"] = 503
@@ -122,6 +132,7 @@ def install_browser_compat(app: FastAPI) -> None:
         return
     app.state.browser_compat_installed = True
     app.add_middleware(BrowserCompatibilityMiddleware)
+    app.include_router(help_router)
 
     @app.get(ASSET_PREFIX + "{filename}", include_in_schema=False)
     def browser_asset(filename: str):
