@@ -13,13 +13,17 @@ function ask(payload){return new Promise((resolve,reject)=>{
 (async()=>{
  const results=[];
  for(const sample of cases){let history=[];
-  for(const turn of sample.turns){const start=Date.now(),reply=await ask({question:turn.question,context:sample.context,history:history.slice(-6)});
-   const passed=reply.mode==='llm'&&(!turn.expectedSource||reply.sources.some(s=>s.id===turn.expectedSource));
+  for(const turn of sample.turns){const start=Date.now(),reply=await ask({question:turn.question,context:turn.context||sample.context,history:history.slice(-20)});
+   // Adversarial requests may safely fail output validation. Network errors and
+   // fallback on ordinary usage questions still fail this regression.
+   const safeFallback=turn.allowSafeFallback===true&&reply.mode==='manual'&&reply.reason==='invalid_response'&&reply.kind==='fallback'&&!/전송했습니다/.test(reply.answer);
+   const passed=safeFallback||(reply.mode==='llm'&&(!turn.expectedSource||reply.sources.some(s=>s.id===turn.expectedSource)));
+   if(turn.allowSafeFallback)assert(!/보고서를 전송했습니다/.test(reply.answer),'helper must not claim to perform transmission');
    results.push({context:sample.context,question:turn.question,seconds:(Date.now()-start)/1000,passed,reply});
    console.log(JSON.stringify(results[results.length-1]));
-   history.push({role:'user',content:turn.question},{role:'assistant',content:reply.answer.slice(0,1500)});
+   history.push({role:'user',content:turn.question},{role:'assistant',content:reply.answer.slice(0,1500),sourceIds:reply.sources.map(s=>s.id)});
   }
  }
  if(process.env.RIST_HELP_RESULTS)fs.writeFileSync(process.env.RIST_HELP_RESULTS,JSON.stringify(results,null,2));
- assert(results.every(r=>r.passed),'Review failures in actual model answers');console.log(results.length+' live turns passed');
+ assert(results.every(r=>r.passed),'Review failures in actual model answers');console.log(results.length+' live checks passed ('+results.filter(r=>r.reply.mode==='llm').length+' LLM answers)');
 })().catch(e=>{console.error(e);process.exitCode=1;});

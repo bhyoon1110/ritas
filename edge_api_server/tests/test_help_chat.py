@@ -44,9 +44,9 @@ def test_llm_reads_manual_even_without_keyword_hits_and_keeps_real_dialogue(monk
     result=h.answer(Settings(storage_root=Path('/tmp/rist-help-unused')),payload)
     assert result['mode']=='llm'
     request,args=Model.calls[0];messages=request['messages']
-    assert messages[1:-1]==[t.model_dump() for t in history]
+    assert messages[1:-1]==[t.model_dump(exclude={'sourceIds'}) for t in history]
     assert 'ftir-y-move' in messages[0]['content'] and 'raman-ratio' in messages[0]['content']
-    assert json.loads(messages[-1]['content'])=={'currentScreen':'FTIR','question':'그건 어떻게 끝내?'}
+    assert json.loads(messages[-1]['content'])=={'currentScreen':'FTIR','question':'그건 어떻게 끝내?','recentTopics':[]}
     assert args[2]<=25 and args[4]<=900
     # No lexical match must still reach the model, including another experiment.
     bare=h.HelpQuestion(question='안녕',context='XRD')
@@ -129,3 +129,35 @@ def test_topics_have_unique_ids_and_maintenance_sources():
     rows=h.topics();assert len({r['id'] for r in rows})==len(rows)
     assert all(r['title'] and r['text'] and r['source'] for r in rows)
     assert len(h.manual_text())<7500  # Review the deployed 8192-token budget when the manual grows.
+
+def test_sso_topic_remains_available_with_short_followup():
+    q=h.HelpQuestion(question='인증은 어떻게 받아?', context='GENERAL', history=[
+        h.Turn(role='user',content='보고서가 안 나가요'),
+        h.Turn(role='assistant',content='인증이 필요합니다.',sourceIds=['sso','fake','sso'])])
+    assert h.recent_topics(q)==[{'id':'sso','title':'사내 SSO 인증'}]
+    assert '보고서가 안 나가요' in h.conversation(q)[0]['content']
+    assert h.recent_topics(h.HelpQuestion(question='안녕',history=[h.Turn(role='user',content='x',sourceIds=['sso'])]))==[]
+
+
+def test_session_scope_requires_auth_and_isolates_login_sessions(monkeypatch):
+    from types import SimpleNamespace
+    from starlette.requests import Request
+    api=app(True)
+    assert TestClient(api).get('/api/v1/help/session').status_code==401
+    def scope(user,session):
+        r=Request({'type':'http','app':api,'state':{'auth_context':SimpleNamespace(status='ACTIVE',user_id=user,session_id=session)}})
+        return h.session_scope(r)
+    assert scope('u','s1')==scope('u','s1') and len(scope('u','s1'))==64
+    assert scope('u','s1')!=scope('u','s2')!=scope('v','s2')
+    client=TestClient(app());response=client.get('/api/v1/help/session')
+    assert response.headers['cache-control']=='no-store'
+    monkeypatch.setattr(h,'LocalLlmClient',Model);Model.calls=[]
+    assert client.post('/api/v1/help/chat',json={'question':'인증 어떻게?','sessionScope':'0'*64}).status_code==409
+    assert not Model.calls
+    assert client.post('/api/v1/help/chat',json={'question':'인증 어떻게?','sessionScope':response.json()['storageKey']}).status_code==200
+
+
+def test_twenty_short_turns_are_kept_but_oversized_history_is_rejected():
+    turns=[{'role':r,'content':'짧은 대화'} for r in ('user','assistant')]*10
+    assert len(h.conversation(h.HelpQuestion(question='계속',history=turns)))==20
+    assert TestClient(app()).post('/api/v1/help/chat',json={'question':'계속','history':turns+turns}).status_code==422

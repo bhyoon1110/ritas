@@ -11,7 +11,7 @@ assert(origin&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin),'isolated loopback RIS
   const page=await context.newPage();page.setDefaultTimeout(15000);const errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
   let mode='llm',held;
   await page.route('**/api/v1/help/chat',async route=>{
-   const value=route.request().postDataJSON();requests.push(value);assert.deepEqual(Object.keys(value).sort(),['context','history','question']);assert.equal(value.context,kind);
+   const value=route.request().postDataJSON();requests.push(value);assert.deepEqual(Object.keys(value).sort(),['context','history','question','sessionScope']);assert.equal(value.context,kind);
    if(mode==='wait'){held=route;return;}
    if(mode==='clarify')return route.fulfill({contentType:'application/json',body:JSON.stringify({answer:'어떤 작업을 하려는 건가요?',mode:'llm',kind:'clarify',sources:[],reason:''})});
    if(mode==='error')return route.fulfill({status:401,contentType:'application/json',body:'{}'});
@@ -21,12 +21,12 @@ assert(origin&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin),'isolated loopback RIS
   async function bounds(){await page.waitForFunction(()=>{var p=document.getElementById('rist-help-panel'),r=p&&p.getBoundingClientRect();return r&&r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;});const b=await panel.boundingBox(),v=page.viewportSize();assert(b&&b.x>=0&&b.y>=0&&b.x+b.width<=v.width+1&&b.y+b.height<=v.height+1,JSON.stringify({b,v}));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
   async function ask(text){await input.fill(text);await page.getByRole('button',{name:'질문 보내기',exact:true}).click();await page.locator('.rh-status').filter({hasText:mode==='manual'?'기본 도움말 안내':'답변 완료'}).waitFor();}
   try{
-   await page.goto(origin+url);await launcher.waitFor();assert.equal(await launcher.count(),1);await launcher.click();await input.waitFor();await bounds();
+   await page.goto(origin+url);await launcher.waitFor();assert.equal(await launcher.count(),1);await launcher.click();await input.waitFor();await page.getByRole('button',{name:'질문 보내기',exact:true}).waitFor();await bounds();
    const a=await panel.boundingBox(),header=page.locator('.rh-head');await page.mouse.move(a.x+90,a.y+20);await page.mouse.down();await page.mouse.move(a.x-120,a.y-80,{steps:8});await page.mouse.up();const b=await panel.boundingBox();assert(b.x<a.x-100&&b.y<a.y-50);await bounds();
    await header.focus();await page.keyboard.press('ArrowLeft');const c=await panel.boundingBox();assert(Math.abs(c.x-b.x+20)<2);await page.keyboard.press('Home');await bounds();
    await input.fill('피크 삭제');await input.dispatchEvent('compositionstart');await input.press('Enter');assert.equal(requests.length,0);await input.dispatchEvent('compositionend');await input.press('Shift+Enter');assert.equal(requests.length,0);
    await ask('피크 삭제 방법');assert.equal(requests[0].history.length,0);assert.equal(await panel.locator('img,script').count(),0);await panel.locator('summary').click();assert.match(await panel.textContent(),/<script>/);
-   await page.getByRole('button',{name:'도움말 닫기',exact:true}).click();assert(await panel.isHidden());await launcher.click();assert.match(await panel.textContent(),/피크 삭제 모드/);
+   await page.getByRole('button',{name:'도움말 닫기',exact:true}).click();assert(await panel.isHidden());await launcher.click();assert.match(await panel.textContent(),/피크 삭제 모드/);await page.getByRole('button',{name:'질문 보내기',exact:true}).waitFor();
    mode='manual';await ask('그건 어디에 있나요?');assert.equal(requests[1].history.length,2);
    mode='clarify';await input.fill('잘 모르겠어');await page.getByRole('button',{name:'질문 보내기',exact:true}).click();await page.locator('.rh-status').filter({hasText:'이어서 안내'}).waitFor();
    mode='llm';await ask('그래프를 한 개씩 옮기고 싶어');assert.equal(requests[3].history.length,6);assert.equal(requests[3].history[5].content,'어떤 작업을 하려는 건가요?');

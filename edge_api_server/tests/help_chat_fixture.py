@@ -12,6 +12,8 @@ import uvicorn
 app=create_preview_app();app.include_router(router);app.state.xrd_workbench_enabled=True
 @app.get('/api/v1/ftir/report/jobs/test/edit')
 def edit():return HTMLResponse(editor_page('/api/v1/ftir/report/jobs','test',project='FT-IR'))
+@app.get('/account')
+def account():return HTMLResponse('<html><head><meta charset="utf-8"></head><body><h1>내 계정</h1><button id=logout>로그아웃</button></body></html>')
 @app.get('/api/v1/auth/me')
 def me():return {'userId':'test','projects':['FTIR','RAMAN','TEM','XRD'],'roles':[]}
 sock=socket.socket();sock.bind(('127.0.0.1',0));print(json.dumps({'port':sock.getsockname()[1]}),flush=True)

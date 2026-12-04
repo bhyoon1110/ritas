@@ -1,6 +1,7 @@
 """Read-only local-LLM usage help, grounded in versioned, bundled instructions."""
 from functools import lru_cache
 import json
+from hashlib import sha256
 from pathlib import Path
 from threading import BoundedSemaphore
 from typing import Literal
@@ -20,12 +21,14 @@ class Turn(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     role: Literal['user', 'assistant']
     content: str = Field(min_length=1, max_length=1500)
+    sourceIds: list[str] = Field(default_factory=list, max_length=4)
 
 class HelpQuestion(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=1000)
     context: Literal['GENERAL', 'FTIR', 'RAMAN', 'TEM', 'XRD'] = 'GENERAL'
-    history: list[Turn] = Field(default_factory=list, max_length=6)
+    history: list[Turn] = Field(default_factory=list, max_length=20)
+    sessionScope: str = Field(default="", max_length=64)
 
 @lru_cache(maxsize=1)
 def topics():
@@ -60,7 +63,7 @@ def conversation(payload):
     """Keep complete recent exchanges, not orphan assistant instructions."""
     pairs = []
     user = None
-    for turn in payload.history[-6:]:
+    for turn in payload.history[-20:]:
         if turn.role == 'user':
             user = {'role': 'user', 'content': turn.content[:300]}
         elif user is not None:
@@ -74,6 +77,17 @@ def conversation(payload):
         kept.insert(0, pair)
         size += cost
     return [turn for pair in kept for turn in pair]
+
+
+def recent_topics(payload):
+    # Topic IDs are context hints, never evidence of completed authentication.
+    known = {r['id']: r['title'] for r in topics()}
+    for turn in reversed(payload.history):
+        if turn.role == 'assistant':
+            ids = [key for key in turn.sourceIds if key in known]
+            if ids:
+                return [{'id': key, 'title': known[key]} for key in dict.fromkeys(ids)]
+    return []
 
 
 def fallback(rows, reason='unavailable'):
@@ -119,7 +133,7 @@ def answer(settings, payload):
         with LocalLlmClient(settings.llm_base_url, settings.llm_model, min(max(settings.llm_timeout_seconds, 1), 25), 0.1,
                             min(max(settings.llm_max_tokens, 128), 900), settings.llm_validate_model) as client:
             request = client.build_request_payload(PROMPT + '\n사용법 자료:\n' + manual_text(),
-                json.dumps({'currentScreen': payload.context, 'question': payload.question}, ensure_ascii=False),
+                json.dumps({'currentScreen': payload.context, 'question': payload.question, 'recentTopics': recent_topics(payload)}, ensure_ascii=False),
                 response_format={'type': 'json_object'})
             request['messages'][1:1] = conversation(payload)
             content, _ = client.chat_completion(request)
@@ -136,6 +150,18 @@ def authorize(request):
         raise ApiException(401, 'AUTHENTICATION_REQUIRED', '로그인이 필요합니다.')
     return settings
 
+def session_scope(request):
+    settings = authorize(request)
+    context = getattr(request.state, 'auth_context', None)
+    identity = f'{context.user_id}:{context.session_id}' if settings.auth_enabled else 'preview'
+    return sha256(('rist-help-v1:' + identity).encode()).hexdigest()
+
+
+@router.get('/api/v1/help/session')
+def session(request: Request):
+    return JSONResponse({'storageKey': session_scope(request)}, headers={'Cache-Control': 'no-store'})
+
+
 @router.post('/api/v1/help/chat')
 async def chat(request: Request):
     settings = authorize(request)
@@ -147,7 +173,9 @@ async def chat(request: Request):
     try:
         payload = HelpQuestion.model_validate_json(bytes(raw))
     except ValueError as exc:
-        raise ApiException(422, 'HELP_INPUT_INVALID', '질문은 1~1000자, 대화는 최근 6개 이내로 입력하세요.') from exc
+        raise ApiException(422, 'HELP_INPUT_INVALID', '질문은 1~1000자, 대화는 최근 20개 이내로 입력하세요.') from exc
+    if payload.sessionScope and payload.sessionScope != session_scope(request):
+        raise ApiException(409, 'HELP_SESSION_CHANGED', '로그인이 변경되었습니다. 새 대화로 다시 질문하세요.')
     from starlette.concurrency import run_in_threadpool
     result = await run_in_threadpool(answer, settings, payload)
     return JSONResponse(result, headers={'Cache-Control':'no-store'})

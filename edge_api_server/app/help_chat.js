@@ -5,7 +5,7 @@
   // A workflow iframe uses the helper on the surrounding experiment page.
   try { if (window.parent !== window && window.parent.document.getElementById('rist-help-launcher')) return; } catch (_) {}
   var launcher, panel, log, input, send, status, head, contextLabel, xhr=null, pending=false, composing=false, transcript=[], position=null, drag=null;
-  var key='rist.help.position.v1', context='GENERAL';
+  var key='rist.help.position.v1', memoryKey='rist.help.conversation.v1', scope='', updated=0, ttl=8*60*60*1000, context='GENERAL';
   var names={GENERAL:'공통 사용법',FTIR:'FTIR 사용법',RAMAN:'RAMAN 사용법',TEM:'TEM·STEM·EDS 사용법',XRD:'XRD 사용법'};
   function el(tag,parent,cls,text){var node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;if(parent)parent.appendChild(node);return node;}
   function button(parent,text,label,fn){var b=el('button',parent,'',text);b.type='button';b.title=label;b.setAttribute('aria-label',label);b.onclick=fn;return b;}
@@ -28,26 +28,69 @@
   }
   function ready(){pending=false;xhr=null;send.textContent='보내기';send.setAttribute('aria-label','질문 보내기');input.disabled=false;panel.setAttribute('aria-busy','false');}
   function cancel(){if(xhr){xhr.onload=xhr.onerror=xhr.ontimeout=null;xhr.abort();}ready();status.textContent='질문을 취소했습니다.';}
+  function forget(){transcript=[];updated=0;try{sessionStorage.removeItem(memoryKey);}catch(_){}if(log){log.textContent='';log.style.visibility='';welcome();}}
+  function persist(){updated=Date.now();try{sessionStorage.setItem(memoryKey,JSON.stringify({scope:scope,updated:updated,turns:transcript}));}catch(_) {}}
+  function validTurns(turns){
+    if(!Array.isArray(turns)||turns.length>20||turns.length%2)return false;
+    return turns.every(function(t,i){return t&&t.role===(i%2?'assistant':'user')&&typeof t.content==='string'&&t.content.length>0&&t.content.length<=(i%2?3000:1000);});
+  }
+  function restore(nextScope){
+    if(scope&&scope!==nextScope)forget();scope=nextScope;
+    if(transcript.length){if(Date.now()-updated>=ttl)forget();return;}
+    try{
+      var raw=sessionStorage.getItem(memoryKey);if(!raw)return;
+      if(raw.length>200000){forget();return;}var saved=JSON.parse(raw);
+      if(!saved||saved.scope!==scope||!isFinite(saved.updated)||saved.updated>Date.now()||Date.now()-saved.updated>=ttl||!validTurns(saved.turns)){forget();return;}
+      transcript=saved.turns;updated=saved.updated;log.textContent='';
+      transcript.forEach(function(t){message(t.content,t.role==='user',t.reply);});status.textContent='최근 대화를 이어서 안내합니다.';
+    }catch(_) {forget();}
+  }
+  function verifySession(done){
+    log.style.visibility='hidden';pending=true;input.disabled=true;send.textContent='취소';send.setAttribute('aria-label','답변 요청 취소');panel.setAttribute('aria-busy','true');
+    xhr=new XMLHttpRequest();xhr.open('GET','/api/v1/help/session',true);xhr.timeout=10000;
+    xhr.onload=function(){var response,code=xhr.status;try{response=JSON.parse(xhr.responseText);}catch(_){}ready();
+      if(code===200&&response&&typeof response.storageKey==='string'&&/^[a-f0-9]{64}$/.test(response.storageKey)){restore(response.storageKey);log.style.visibility='';if(done)done();}
+      else{if(code===401){forget();scope='';}status.textContent=code===401?'로그인 상태를 확인한 뒤 다시 질문하세요.':'대화 연결을 확인하지 못했습니다. 다시 시도해 주세요.';}
+    };
+    xhr.onerror=xhr.ontimeout=function(){ready();status.textContent='대화 연결을 확인하지 못했습니다. 다시 시도해 주세요.';};xhr.send();
+  }
+  function recentHistory(){
+    var kept=[],size=0;
+    for(var i=transcript.length-2;i>=0;i-=2){
+      var u=transcript[i],a=transcript[i+1],text=a.content;
+      // Preserve the end of a long reply as well as its beginning (next step).
+      if(text.length>600)text=text.slice(0,397)+' … '+text.slice(-200);
+      var pair=[{role:'user',content:u.content.slice(0,300)},{role:'assistant',content:text,sourceIds:[]}];
+      if(a.reply&&Array.isArray(a.reply.sources))a.reply.sources.slice(0,4).forEach(function(r){if(r&&typeof r.id==='string')pair[1].sourceIds.push(r.id.slice(0,80));});
+      var cost=pair[0].content.length+pair[1].content.length;if(size+cost>1800)break;size+=cost;kept=pair.concat(kept);
+    }
+    return kept;
+  }
   function ask(text){
     if(pending)return;var question=String(text===undefined?input.value:text).trim();if(!question){input.focus();return;}
     if(question.length>1000){status.textContent='질문을 1000자 이내로 입력하세요.';return;}
+    status.textContent='대화 연결을 확인하는 중…';
+    verifySession(function(){sendQuestion(question);});
+  }
+  function sendQuestion(question){
     context=currentContext();contextLabel.textContent=names[context]+' · 사용법 자료를 찾아 안내합니다';
-    var history=transcript.slice(-6).map(function(t){return {role:t.role,content:t.content.slice(0,t.role==='assistant'?600:300)};});
-    message(question,true);input.value='';pending=true;send.textContent='취소';send.setAttribute('aria-label','답변 요청 취소');panel.setAttribute('aria-busy','true');status.textContent='이전 대화와 사용법을 읽고 답변하는 중…';
+    var history=recentHistory();message(question,true);input.value='';pending=true;send.textContent='취소';send.setAttribute('aria-label','답변 요청 취소');panel.setAttribute('aria-busy','true');status.textContent='이전 대화와 사용법을 읽고 답변하는 중…';
     xhr=new XMLHttpRequest();xhr.open('POST','/api/v1/help/chat',true);xhr.setRequestHeader('Content-Type','application/json');xhr.setRequestHeader('X-Requested-With','RIST-Help');xhr.timeout=60000;
     xhr.onload=function(){var response,code=xhr.status;try{response=JSON.parse(xhr.responseText);}catch(_){}ready();
-      if(code>=200&&code<300&&response&&typeof response.answer==='string'){
-        transcript.push({role:'user',content:question},{role:'assistant',content:response.answer});transcript=transcript.slice(-6);
+      if(code>=200&&code<300&&response&&typeof response.answer==='string'&&response.answer.length<=3000){
+        var reply={mode:response.mode,kind:response.kind,sources:[]};
+        if(Array.isArray(response.sources))response.sources.slice(0,4).forEach(function(r){if(r&&typeof r.id==='string'&&typeof r.title==='string'&&typeof r.text==='string')reply.sources.push({id:r.id.slice(0,80),title:r.title.slice(0,200),text:r.text.slice(0,2000)});});
+        transcript.push({role:'user',content:question},{role:'assistant',content:response.answer,reply:reply});transcript=transcript.slice(-20);persist();
         message(response.answer,false,response);status.textContent=response.mode==='llm'?(response.kind==='clarify'?'추가 정보를 알려주시면 이어서 안내하겠습니다.':response.sources&&response.sources.length?'답변 완료 · 아래 참고 도움말에서 확인하세요.':'이어서 질문해 주세요.'):response.reason==='busy'?'대화형 안내가 사용 중입니다. 잠시 후 다시 질문해 주세요.':'대화형 안내 연결 확인 필요 · 기본 도움말 안내';
-      }else{input.value=question;status.textContent=code===401?'로그인 상태를 확인한 뒤 다시 질문하세요.':code===400||code===413||code===422?'질문 내용을 줄인 뒤 다시 보내 주세요.':'도움말 연결에 실패했습니다. 잠시 후 다시 보내 주세요.';}
+      }else{if(code===401||code===409){forget();scope='';}input.value=question;status.textContent=code===401?'로그인 상태를 확인한 뒤 다시 질문하세요.':code===409?'로그인이 변경되어 이전 대화를 지웠습니다. 다시 질문하세요.':code===400||code===413||code===422?'질문 내용을 줄인 뒤 다시 보내 주세요.':'도움말 연결에 실패했습니다. 잠시 후 다시 보내 주세요.';}
     };
     xhr.onerror=xhr.ontimeout=function(){ready();input.value=question;status.textContent='응답이 지연되거나 연결이 끊겼습니다. 잠시 후 다시 보내 주세요.';};
-    xhr.send(JSON.stringify({question:question,context:context,history:history}));
+    xhr.send(JSON.stringify({question:question,context:context,history:history,sessionScope:scope}));
   }
   function close(){panel.hidden=true;launcher.setAttribute('aria-expanded','false');if(panel.contains(document.activeElement))launcher.focus();}
-  function clear(){if(pending)cancel();transcript=[];log.textContent='';welcome();status.textContent='대화를 새로 시작합니다.';input.value='';input.focus();}
+  function clear(){if(pending)cancel();forget();status.textContent='대화를 새로 시작합니다.';input.value='';input.focus();}
   function welcome(){
-    message('버튼 위치나 작업 순서를 물어보세요. 현재 화면에 맞는 도움말을 찾아 안내합니다. 대화는 이 화면을 떠나거나 새 대화를 시작하면 지워집니다.',false);
+    message('버튼 위치나 작업 순서를 물어보세요. 현재 화면에 맞는 도움말을 찾아 안내합니다. 최근 10번의 문답은 같은 탭에서 화면을 옮겨도 이어집니다. 마지막 답변 후 8시간, 로그아웃 또는 새 대화 시 지워집니다.',false);
     var prompts=el('div',log,'rh-prompts');['어떤 순서로 작업하나요?',context==='XRD'?'상매칭 이미지는 어떻게 넣나요?':context==='TEM'?'폴더 업로드 후 보고서는 어떻게 만드나요?':'피크를 삭제하려면 어떻게 하나요?','보고서 미리보기에서 수정하려면?','의뢰번호를 어떻게 조회하나요?'].forEach(function(q){button(prompts,q,q,function(){ask(q);});});
   }
   function endDrag(cancelled){
@@ -84,8 +127,13 @@
     document.addEventListener('touchmove',move,touch);document.addEventListener('touchend',function(){endDrag(false);});document.addEventListener('touchcancel',function(){endDrag(true);});
     window.addEventListener('blur',function(){endDrag(true);});welcome();
   }
-  launcher=button(document.body,'?','사용법 도우미 열기',function(){if(!panel)create();if(!panel.hidden){close();return;}panel.hidden=false;place();launcher.setAttribute('aria-expanded','true');input.focus();});
+  launcher=button(document.body,'?','사용법 도우미 열기',function(){if(!panel)create();if(!panel.hidden){close();return;}panel.hidden=false;place();launcher.setAttribute('aria-expanded','true');if(!pending)verifySession(function(){input.focus();});});
   launcher.id='rist-help-launcher';launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-controls','rist-help-panel');
   try{var saved=JSON.parse(sessionStorage.getItem(key));if(saved&&isFinite(saved.x)&&isFinite(saved.y))position={x:Number(saved.x),y:Number(saved.y)};}catch(_){}
+  // Remove history on explicit logout; scope verification also isolates sessions
+  // changed in other tabs, including pages restored from the back/forward cache.
+  document.addEventListener('click',function(e){var n=e.target;while(n&&n!==document){if((n.tagName==='BUTTON'||n.tagName==='A')&&(/logout/i.test(n.id||'')||/^로그아웃$/.test((n.textContent||'').trim()))){if(pending)cancel();forget();scope='';break;}n=n.parentNode;}},true);
+  function checkVisible(){if(panel&&!panel.hidden&&!pending)verifySession();}
+  window.addEventListener('pageshow',checkVisible);window.addEventListener('focus',checkVisible);
   window.addEventListener('resize',function(){endDrag(true);place();});if(window.visualViewport)window.visualViewport.addEventListener('resize',place);
 }());
