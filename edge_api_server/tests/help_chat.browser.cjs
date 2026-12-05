@@ -11,7 +11,7 @@ assert(origin&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin),'isolated loopback RIS
   const page=await context.newPage();page.setDefaultTimeout(15000);const errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
   let mode='llm',held;
   await page.route('**/api/v1/help/chat',async route=>{
-   const value=route.request().postDataJSON();requests.push(value);assert.deepEqual(Object.keys(value).sort(),['context','history','question','sessionScope']);assert.equal(value.context,kind);
+   const value=route.request().postDataJSON();requests.push(value);assert.deepEqual(Object.keys(value).sort(),['context','history','question','screen','sessionScope']);assert.equal(value.context,kind);
    if(mode==='wait'){held=route;return;}
    if(mode==='clarify')return route.fulfill({contentType:'application/json',body:JSON.stringify({answer:'어떤 작업을 하려는 건가요?',mode:'llm',kind:'clarify',sources:[],reason:''})});
    if(mode==='error')return route.fulfill({status:401,contentType:'application/json',body:'{}'});

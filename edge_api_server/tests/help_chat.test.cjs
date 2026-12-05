@@ -10,7 +10,7 @@ function setup(t,kind='ftir',options={}){
 }
 test('ES5, one helper, explicit question only, citations are escaped',t=>{
  acorn.parse(source,{ecmaVersion:5});const h=setup(t);h.w.eval(source);assert.equal(h.d.querySelectorAll('#rist-help-launcher').length,1);
- h.ask('피크 삭제');assert.equal(h.requests.length,1);assert.deepEqual(h.requests[0].payload,{question:'피크 삭제',context:'FTIR',history:[],sessionScope:'a'.repeat(64)});
+ h.ask('피크 삭제');assert.equal(h.requests.length,1);assert.deepEqual(h.requests[0].payload,{question:'피크 삭제',context:'FTIR',history:[],sessionScope:'a'.repeat(64),screen:{page:'experiment',tools:[],working:false,errorVisible:false}});
  assert.equal(h.requests[0].url,'/api/v1/help/chat');h.requests[0].respond({...h.answer,answer:'<img src=x onerror=alert(1)>',sources:[{title:'<b>자료</b>',text:'<script>bad()</script>'}]});
  assert.equal(h.d.querySelectorAll('img,script').length,0);assert.match(h.q('.rh-log').textContent,/<img/);assert.match(h.q('summary').textContent,/<b>/);
  assert.equal(h.q('#rist-help-panel').getAttribute('aria-busy'),'false');
@@ -92,4 +92,39 @@ test('external, action, script and forged stored links are never made clickable'
 test('verified navigation guidance is not mislabeled as a failed LLM connection',t=>{
  const h=setup(t);h.ask('바로 가고 싶어');h.requests[0].respond({...h.answer,mode:'navigation',kind:'navigation',links:[{label:'SSO 인증 화면 열기',href:'/account#sso-auth'}]});
  assert.equal(h.q('.rh-message:last-child .rh-label').textContent,'바로가기 안내');assert.match(h.q('.rh-status').textContent,/바로가기 버튼/);assert(!h.q('.rh-status').textContent.includes('연결 확인 필요'));
+});
+
+test('fresh FTIR stage and graph mode exclude file names, values and stale report controls',t=>{
+ const h=setup(t);h.d.body.setAttribute('data-rist-spectrum-step','2');
+ h.d.body.insertAdjacentHTML('beforeend',`<span class="ftir-file-item">SECRET.DPT</span><div class="rist-interaction-status" data-mode="peak-delete"></div><div class="rist-ftir-stack-control"><button class="rist-ftir-stack-button is-active">stack</button></div><div id="sw-graph-list"><article class="sw-card sw-active"><label><input type="checkbox" checked></label><b>SECRET sample</b></article><article class="sw-card"><label><input type="checkbox"></label></article></div><div class="rist-legend-edit-panel" hidden>SECRET</div>`);
+ h.ask('이 화면 설명');let s=h.requests[0].payload.screen;
+ assert.equal(s.stage,'graph');assert.equal(s.mode,'peak-delete');assert.equal(s.stack,true);assert.equal(s.rawFiles,1);assert.equal(s.savedGraphs,2);assert.equal(s.selectedGraphs,1);assert.equal(s.activeGraph,1);assert.deepEqual(s.tools,[]);assert(!JSON.stringify(h.requests[0].payload).includes('SECRET'));
+ h.requests[0].respond(h.answer);h.d.body.setAttribute('data-rist-spectrum-step','3');h.ask('지금 화면은?');s=h.requests[1].payload.screen;assert.equal(s.stage,'report');assert.equal(s.mode,undefined);assert.equal(s.stack,undefined);
+});
+test('Raman ratio, actual active step and hidden popup detection',t=>{
+ const h=setup(t,'raman');h.d.body.setAttribute('data-rist-spectrum-step','2');
+ h.d.body.insertAdjacentHTML('beforeend','<div id="raman-plot"></div><div class="rist-interaction-status" data-mode="ratio"></div><div class="rist-ratio-selection"></div><div style="display:none"><div class="rist-legend-edit-panel"></div></div><span class="raman-file-chip">secret.txt</span>');h.q('#raman-plot')._ristRamanRatioStage='denominator';h.ask('다음에 뭘?');const s=h.requests[0].payload.screen;assert.equal(s.ratioStage,'denominator');assert.equal(s.rawFiles,1);assert.deepEqual(s.tools,['ratio']);
+});
+test('same-origin workflow editor reads current page only and ignores arbitrary frames',t=>{
+ const h=setup(t);h.d.body.setAttribute('data-rist-spectrum-step','3');
+ h.d.body.insertAdjacentHTML('beforeend','<iframe id="sw-report-editor" src="/api/v1/ftir/report/jobs/abc/edit"></iframe>');
+ const doc=h.q('iframe').contentDocument;doc.open();doc.write('<body><select id="edit-page"><option>PRIVATE title</option><option selected>PRIVATE slide</option></select><div id="page-thumbnails"><button aria-pressed="true"></button></div><button id="canvas-toggle" aria-pressed="true"></button><div id="canvas-tools"></div><div class="rist-task-progress is-running"><p id="status"></p></div><a id="download" aria-disabled="true"></a><input value="DO-NOT-SEND"><button id="send" disabled></button></body>');doc.close();
+ h.ask('이 화면에서 무엇을?');const s=h.requests[0].payload.screen;assert.equal(s.pptPages,2);assert.equal(s.pptPage,2);assert.equal(s.selectedPages,1);assert.equal(s.freeEdit,true);assert.equal(s.working,true);assert.equal(s.downloadReady,false);assert.equal(s.sendReady,false);assert(!JSON.stringify(s).includes('PRIVATE'));assert.match(h.q('.rh-context').textContent,/PPT 2페이지/);
+ h.requests[0].respond(h.answer);h.q('iframe').hidden=true;h.ask('이 화면');assert.equal(h.requests[1].payload.screen.pptPage,undefined);
+ h.requests[1].respond(h.answer);h.q('iframe').hidden=false;h.q('iframe').src='https://untrusted.invalid/edit';h.ask('이 화면');assert.equal(h.requests[2].payload.screen.pptPage,undefined);
+});
+test('TEM editor and XRD stages use native selection without copying sample ids',t=>{
+ for(const kind of ['api/v1/tem/report/jobs/abc/edit','api/v1/xrd/workbench/report.html']){
+  const h=setup(t,kind);h.d.body.setAttribute('data-step','report');
+  h.d.body.insertAdjacentHTML('beforeend','<a class="shellStep" aria-current="step" data-step="save"></a><button class="sectionNav active" data-tab="private-sample"></button><select id="ppt-page"><option selected>private</option></select><a id="download" href="/SECRET">download</a><div class="error" id="status">private stack trace</div>');
+  h.ask('지금 화면');const s=h.requests[0].payload.screen;assert.equal(s.stage,kind.includes('/xrd/')?'save':'report');assert.equal(s.pptPage,1);assert.equal(s.downloadReady,true);assert.equal(s.errorVisible,true);assert(!JSON.stringify(s).includes('private'));if(kind.includes('/xrd/'))assert.equal(s.tab,'sample');
+ }
+});
+test('account reports only SSO control presence and never credentials',t=>{
+ const h=setup(t,'account');h.d.body.insertAdjacentHTML('beforeend','<form id="sso-form"><input id="sso-password" value="PRIVATE PASSWORD"></form>');h.ask('지금 화면');assert.equal(h.requests[0].payload.screen.ssoForm,true);assert(!JSON.stringify(h.requests[0].payload).includes('PRIVATE'));
+});
+
+test('TEM failure indicator excludes error text and is not working',t=>{
+ const h=setup(t,'tem');h.d.body.insertAdjacentHTML('beforeend','<form id="ahn-form" aria-busy="false"></form><div id="ahn-progress" class="is-visible is-error">PRIVATE ERROR</div>');
+ h.ask('현재 화면');const s=h.requests[0].payload.screen;assert.equal(s.errorVisible,true);assert.equal(s.working,false);assert(!JSON.stringify(s).includes('PRIVATE'));
 });

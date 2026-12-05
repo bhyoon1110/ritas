@@ -1,4 +1,4 @@
-/* Floating read-only usage helper. No screen contents or report data are collected. ES5. */
+/* Floating read-only usage helper. Only allowlisted UI state is collected; no screen text or report data. ES5. */
 (function () {
   'use strict';
   if (document.getElementById('rist-help-launcher')) return;
@@ -10,6 +10,102 @@
   function el(tag,parent,cls,text){var node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;if(parent)parent.appendChild(node);return node;}
   function button(parent,text,label,fn){var b=el('button',parent,'',text);b.type='button';b.title=label;b.setAttribute('aria-label',label);b.onclick=fn;return b;}
   function currentContext(){var p=location.pathname.toLowerCase();return /(?:^|\/)ftir(?:\/|$)/.test(p)?'FTIR':/(?:^|\/)raman(?:\/|$)/.test(p)?'RAMAN':/(?:^|\/)tem(?:\/|$)/.test(p)?'TEM':/(?:^|\/)xrd(?:\/|$)/.test(p)?'XRD':'GENERAL';}
+  // Read only named UI controls. Never copy text, filenames, form values,
+  // graph arrays, document contents, URLs, error messages or account identity.
+  function visible(node) {
+    if (!node) return false;
+    var win=node.ownerDocument.defaultView, child=node;
+    for(var n=node;n&&n.nodeType===1;child=n,n=n.parentElement){
+      if(n.hidden||n.getAttribute('aria-hidden')==='true')return false;
+      var style=win.getComputedStyle(n);if(style.display==='none'||style.visibility==='hidden')return false;
+      if(n.tagName==='DETAILS'&&!n.open&&child!==n&&child.tagName!=='SUMMARY')return false;
+    }
+    return true;
+  }
+  function present(doc,selector){var nodes=doc.querySelectorAll(selector);for(var i=0;i<nodes.length;i++)if(visible(nodes[i]))return nodes[i];return null;}
+  function enabled(node){return !!node&&!node.disabled&&node.getAttribute('aria-disabled')!=='true';}
+  function count(doc,selector){return Math.min(100000,doc.querySelectorAll(selector).length);}
+  function screenState() {
+    var doc=document,p=location.pathname.toLowerCase(),s={},stage,body=doc.body,kind=currentContext();
+    if(p==='/')s.page='dashboard';
+    else if(p==='/account')s.page='account';
+    else if(p.indexOf('/operations')===0)s.page='operations';
+    else if(p==='/voc')s.page='voc';
+    else s.page=kind==='GENERAL'?'unknown':'experiment';
+    stage=body.getAttribute('data-rist-spectrum-step');
+    var stages={'1':'upload','2':'graph','3':'report','4':'save'};
+    if((kind==='FTIR'||kind==='RAMAN')&&stages[stage])s.stage=stages[stage];
+    if(kind==='XRD'){
+      var current=doc.querySelector('.shellStep[aria-current="step"]');
+      var xstage=current?current.getAttribute('data-step'):body.getAttribute('data-step');
+      if(['upload','viewer','analysis','report','save'].indexOf(xstage)!==-1)s.stage=xstage;
+    }
+    if(kind==='TEM')s.stage='upload';
+    if(/\/report\/jobs\/[^/]+\/edit\/?$/.test(p)){s.page='report-editor';s.stage='report';}
+    if(s.stage==='report'||s.stage==='save')s.page='report-editor';
+    if(s.page==='account')s.ssoForm=!!present(doc,'#sso-form');
+    if(kind==='FTIR'||kind==='RAMAN'){
+      var rawCount=count(doc,kind==='FTIR'?'.ftir-file-item':'.raman-file-chip');
+      if(rawCount||doc.getElementById(kind.toLowerCase()+'-file-list'))s.rawFiles=rawCount;
+      if(doc.getElementById('sw-graph-list')){
+        s.savedGraphs=count(doc,'#sw-graph-list .sw-card');s.selectedGraphs=count(doc,'#sw-graph-list .sw-card > label input:checked');
+        var cards=doc.querySelectorAll('#sw-graph-list .sw-card');
+        for(var c=0;c<cards.length;c++)if(cards[c].classList.contains('sw-active'))s.activeGraph=Math.min(c+1,100000);
+      }
+    }
+    if(s.stage==='graph'){
+      var mode=present(doc,'.rist-interaction-status[data-mode]');
+      var m=mode&&mode.getAttribute('data-mode');
+      if(['pan','zoom','legend','text','peak-coordinate','peak-recommend','peak-delete','peak-add','peak-select','crop','y-drag','ratio','shape-draw','shape-edit','axis-scale','axis-settings'].indexOf(m)!==-1)s.mode=m;
+      var stack=doc.querySelector(kind==='FTIR'?'.rist-ftir-stack-control .rist-ftir-stack-button':'.rist-raman-stack-control .rist-raman-stack-button');
+      if(stack)s.stack=stack.classList.contains('is-active');
+      var graph=doc.getElementById(kind==='RAMAN'?'raman-plot':'peak-plot');
+      if(s.mode==='ratio'&&graph&&['range','denominator','numerator','complete'].indexOf(graph._ristRamanRatioStage)!==-1)s.ratioStage=graph._ristRamanRatioStage;
+    }
+    // Only the known same-origin editor frame for this experiment is eligible.
+    // Hidden/cross-origin/blank frames and arbitrary report HTML are never read.
+    var frame=doc.getElementById('sw-report-editor');
+    if(s.page==='report-editor'&&visible(frame))try{
+      var child=frame.contentWindow;
+      var expected='/api/v1/'+kind.toLowerCase()+'/report/jobs/';
+      if(child.location.origin===location.origin&&child.location.pathname.indexOf(expected)===0&&/\/edit\/?$/.test(child.location.pathname)&&child.document.body)doc=child.document;
+    }catch(_){}
+    var tools=[];
+    var toolSelectors=[['history','#tem-history,.xrdProjectManager'],['ppt-tools','#canvas-tools'],['spectrum-pages','#tem-spectrum-pages[open]']];
+    if(s.stage==='graph')toolSelectors=toolSelectors.concat([
+      ['plot-tools','.rist-ftir-tools-open .rist-plot-control-row,.rist-raman-tools-open .rist-plot-control-row'],
+      ['legend','.rist-legend-edit-panel'],['axis','.rist-axis-control-panel'],['peak-coordinate','.rist-peak-coordinate-dialog'],
+      ['peak-recommend','.rist-peak-recommend-dialog'],['ratio','.rist-ratio-selection,.rist-raman-ratio-editor'],['ratio-batch','.rist-ratio-batch'],
+      ['peak-library','#ftir-library-modal,#raman-library-modal']]);
+    toolSelectors.forEach(function(pair){if(present(doc,pair[1]))tools.push(pair[0]);});s.tools=tools;
+    if(kind==='XRD'){
+      var tab=present(doc,'.sectionNav.active[data-tab]');if(tab){var t=tab.getAttribute('data-tab');s.tab=['overview','classes','figure'].indexOf(t)!==-1?t:'sample';}
+      if(s.stage==='viewer'){
+        if(present(doc,'#viewSingle.active'))s.view='single';else if(present(doc,'#viewMulti.active'))s.view='multi';
+      }
+    }
+    if(s.page==='report-editor'){
+      var pages=doc.getElementById('edit-page')||doc.getElementById('ppt-page');
+      if(pages){s.pptPages=Math.min(pages.options.length,100000);if(pages.selectedIndex>=0)s.pptPage=Math.min(pages.selectedIndex+1,100000);}
+      if(doc.getElementById('page-thumbnails'))s.selectedPages=count(doc,'#page-thumbnails button[aria-pressed="true"]');
+      var free=doc.getElementById('canvas-toggle');if(free)s.freeEdit=free.getAttribute('aria-pressed')==='true';
+      var img=doc.getElementById('slide-image');if(img)s.previewReady=visible(img)&&img.complete&&img.naturalWidth>0;
+      var download=present(doc,'#download,#pptxExport');if(download)s.downloadReady=enabled(download)&&(download.tagName!=='A'||download.hasAttribute('href'));
+      var sendButton=present(doc,'#send');if(sendButton)s.sendReady=enabled(sendButton);
+    }
+    s.working=!!present(doc,'.rist-task-progress.is-running,.rist-file-progress[data-state=working],#ahn-form[aria-busy="true"],#ahn-progress.is-visible:not(.is-error),#status[aria-busy="true"],#page-status[aria-busy="true"],.sw-status[aria-busy="true"],#previewStatus[aria-busy="true"]');
+    s.errorVisible=!!present(doc,'.rist-file-progress[data-state=error],.sw-status.sw-error,#status.error,#page-status.error,#ahn-status .error,#ahn-progress.is-error,#previewStatus.error,#precheck.blocked');
+    if(doc!==document){s.working=s.working||!!present(document,'.sw-status[aria-busy="true"]');s.errorVisible=s.errorVisible||!!present(document,'.sw-status.sw-error');}
+    return s;
+  }
+  function refreshScreen(){
+    context=currentContext();var s=screenState();
+    var labels={upload:'데이터 업로드',graph:'그래프 편집·저장',viewer:'그래프 뷰어',analysis:'분석 자료 검토',report:'보고서 미리보기·편집',save:'보고서 저장·전송',account:'회원정보 관리',operations:'운영 관리',dashboard:'대시보드',voc:'VOC 게시판'};
+    contextLabel.textContent=(labels[s.stage]||labels[s.page]||names[context])+(s.pptPage?' · PPT '+s.pptPage+'페이지':'')+' · 현재 화면 참고';
+    contextLabel.title='작업 단계·열린 도구·선택 개수만 참고합니다. 원자료·입력 내용·오류 본문은 읽지 않습니다.';
+    return s;
+  }
+
   function bounds(){var vv=window.visualViewport;return {w:vv?vv.width:window.innerWidth,h:vv?vv.height:window.innerHeight,x:vv?vv.offsetLeft:0,y:vv?vv.offsetTop:0};}
   function place(){
     if(!panel||panel.hidden)return;var v=bounds();panel.style.width=Math.min(380,v.w-16)+'px';panel.style.height=Math.min(530,v.h-16)+'px';
@@ -78,7 +174,7 @@
     verifySession(function(){sendQuestion(question);});
   }
   function sendQuestion(question){
-    context=currentContext();contextLabel.textContent=names[context]+' · 사용법 자료를 찾아 안내합니다';
+    var screen=refreshScreen();
     var history=recentHistory();message(question,true);input.value='';pending=true;send.textContent='취소';send.setAttribute('aria-label','답변 요청 취소');panel.setAttribute('aria-busy','true');status.textContent='이전 대화와 사용법을 읽고 답변하는 중…';
     xhr=new XMLHttpRequest();xhr.open('POST','/api/v1/help/chat',true);xhr.setRequestHeader('Content-Type','application/json');xhr.setRequestHeader('X-Requested-With','RIST-Help');xhr.timeout=60000;
     xhr.onload=function(){var response,code=xhr.status;try{response=JSON.parse(xhr.responseText);}catch(_){}ready();
@@ -90,13 +186,13 @@
       }else{if(code===401||code===409){forget();scope='';}input.value=question;status.textContent=code===401?'로그인 상태를 확인한 뒤 다시 질문하세요.':code===409?'로그인이 변경되어 이전 대화를 지웠습니다. 다시 질문하세요.':code===400||code===413||code===422?'질문 내용을 줄인 뒤 다시 보내 주세요.':'도움말 연결에 실패했습니다. 잠시 후 다시 보내 주세요.';}
     };
     xhr.onerror=xhr.ontimeout=function(){ready();input.value=question;status.textContent='응답이 지연되거나 연결이 끊겼습니다. 잠시 후 다시 보내 주세요.';};
-    xhr.send(JSON.stringify({question:question,context:context,history:history,sessionScope:scope}));
+    xhr.send(JSON.stringify({question:question,context:context,history:history,sessionScope:scope,screen:screen}));
   }
   function close(){panel.hidden=true;launcher.setAttribute('aria-expanded','false');if(panel.contains(document.activeElement))launcher.focus();}
   function clear(){if(pending)cancel();forget();status.textContent='대화를 새로 시작합니다.';input.value='';input.focus();}
   function welcome(){
     message('버튼 위치나 작업 순서를 물어보세요. 현재 화면에 맞는 도움말을 찾아 안내합니다. 최근 10번의 문답은 같은 탭에서 화면을 옮겨도 이어집니다. 마지막 답변 후 8시간, 로그아웃 또는 새 대화 시 지워집니다.',false);
-    var prompts=el('div',log,'rh-prompts');['어떤 순서로 작업하나요?',context==='XRD'?'상매칭 이미지는 어떻게 넣나요?':context==='TEM'?'폴더 업로드 후 보고서는 어떻게 만드나요?':'피크를 삭제하려면 어떻게 하나요?','보고서 미리보기에서 수정하려면?','의뢰번호를 어떻게 조회하나요?'].forEach(function(q){button(prompts,q,q,function(){ask(q);});});
+    var prompts=el('div',log,'rh-prompts');['지금 화면에서 무엇을 하면 되나요?',context==='XRD'?'상매칭 이미지는 어떻게 넣나요?':context==='TEM'?'폴더 업로드 후 보고서는 어떻게 만드나요?':'피크를 삭제하려면 어떻게 하나요?','보고서 미리보기에서 수정하려면?','의뢰번호를 어떻게 조회하나요?'].forEach(function(q){button(prompts,q,q,function(){ask(q);});});
   }
   function endDrag(cancelled){
     if(!drag)return;document.body.style.cursor=drag.cursor;if(drag.shield.parentNode)drag.shield.parentNode.removeChild(drag.shield);
@@ -105,7 +201,7 @@
   function startDrag(e){
     if(e.target.tagName==='BUTTON'||e.target.closest&&e.target.closest('button')||e.type==='mousedown'&&e.button!==0||e.touches&&e.touches.length!==1)return;
     var pt=e.touches?e.touches[0]:e,r=panel.getBoundingClientRect();e.preventDefault();head.focus();
-    var shield=el('div',document.body);shield.style.cssText='position:fixed;left:0;right:0;top:0;bottom:0;z-index:1702;cursor:move;touch-action:none;background:transparent';
+    var shield=el('div',document.body);shield.style.cssText='position:fixed;left:0;right:0;top:0;bottom:0;z-index:60002;cursor:move;touch-action:none;background:transparent';
     drag={x:pt.clientX,y:pt.clientY,left:r.left,top:r.top,previous:position,shield:shield,cursor:document.body.style.cursor,touch:pt.identifier};document.body.style.cursor='move';
   }
   function move(e){if(!drag)return;var pt=e.touches?e.touches[0]:e;if(!pt)return;e.preventDefault();position={x:drag.left+pt.clientX-drag.x,y:drag.top+pt.clientY-drag.y};place();}
@@ -132,9 +228,12 @@
     document.addEventListener('touchmove',move,touch);document.addEventListener('touchend',function(){endDrag(false);});document.addEventListener('touchcancel',function(){endDrag(true);});
     window.addEventListener('blur',function(){endDrag(true);});welcome();
   }
-  launcher=button(document.body,'?','사용법 도우미 열기',function(){if(!panel)create();if(!panel.hidden){close();return;}panel.hidden=false;place();launcher.setAttribute('aria-expanded','true');if(!pending)verifySession(function(){input.focus();});});
+  launcher=button(document.body,'?','사용법 도우미 열기',function(){if(!panel)create();if(!panel.hidden){close();return;}panel.hidden=false;place();launcher.setAttribute('aria-expanded','true');refreshScreen();if(!pending)verifySession(function(){input.focus();});});
   launcher.id='rist-help-launcher';launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-controls','rist-help-panel');
   try{var saved=JSON.parse(sessionStorage.getItem(key));if(saved&&isFinite(saved.x)&&isFinite(saved.y))position={x:Number(saved.x),y:Number(saved.y)};}catch(_){}
+  var screenTimer=window.setInterval(function(){if(panel&&!panel.hidden)refreshScreen();},1500);
+  window.addEventListener('pagehide',function(){window.clearInterval(screenTimer);});
+  window.addEventListener('pageshow',function(){window.clearInterval(screenTimer);screenTimer=window.setInterval(function(){if(panel&&!panel.hidden)refreshScreen();},1500);});
   // Remove history on explicit logout; scope verification also isolates sessions
   // changed in other tabs, including pages restored from the back/forward cache.
   document.addEventListener('click',function(e){var n=e.target;while(n&&n!==document){if((n.tagName==='BUTTON'||n.tagName==='A')&&(/logout/i.test(n.id||'')||/^로그아웃$/.test((n.textContent||'').trim()))){if(pending)cancel();forget();scope='';break;}n=n.parentNode;}},true);

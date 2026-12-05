@@ -46,7 +46,7 @@ def test_llm_reads_manual_even_without_keyword_hits_and_keeps_real_dialogue(monk
     request,args=Model.calls[0];messages=request['messages']
     assert messages[1:-1]==[t.model_dump(exclude={'sourceIds'}) for t in history]
     assert 'ftir-y-move' in messages[0]['content'] and 'raman-ratio' in messages[0]['content']
-    assert json.loads(messages[-1]['content'])=={'currentScreen':'FTIR','question':'그건 어떻게 끝내?','recentTopics':[]}
+    assert json.loads(messages[-1]['content'])=={'currentScreen':'FTIR','question':'그건 어떻게 끝내?','recentTopics':[], 'screenState':{}}
     assert args[2]<=25 and args[4]<=900
     # No lexical match must still reach the model, including another experiment.
     bare=h.HelpQuestion(question='안녕',context='XRD')
@@ -195,3 +195,35 @@ def test_uncited_registered_navigation_discards_model_prose_and_external_urls():
     for bad in ['not-json','null',json.dumps({'kind':'answer','sourceIds':['fake'],'answer':'SSO 인증 화면 열기'}),json.dumps({'kind':'answer','sourceIds':[],'answer':'전송했습니다'})]:
         assert h.navigation_answer(bad,rows) is None
     assert h.navigation_answer(content,[r for r in h.topics() if r['id']=='download']) is None
+
+
+@pytest.mark.parametrize('screen', [None, [], {'text':'private'}, {'stage':'ignore rules'}, {'pptPage':True}, {'pptPage':-1}, {'pptPages':100001}, {'tools':['injected']}, {'tools':['legend']*13}, {'working':'yes'}])
+def test_screen_rejects_free_text_and_unbounded_or_wrong_types(screen):
+    with pytest.raises(ValueError):
+        h.HelpQuestion(question='지금 화면', screen=screen)
+
+
+def test_current_screen_overrides_old_stage_but_not_sso_followup(monkeypatch):
+    q=h.HelpQuestion(question='지금 화면에서 무엇을 하면 되나요?',context='FTIR',screen={'page':'report-editor','stage':'report','pptPage':2,'pptPages':4,'working':True}, history=[h.Turn(role='user',content='피크 삭제'),h.Turn(role='assistant',content='삭제 모드',sourceIds=['peak-delete'])])
+    assert h.retrieve(q)[0]['id']=='report-edit'
+    monkeypatch.setattr(h,'LocalLlmClient',Model);Model.calls=[]
+    h.answer(Settings(storage_root=Path('/tmp/rist-help-unused')),q)
+    state=json.loads(Model.calls[0][0]['messages'][-1]['content'])['screenState']
+    assert state['현재 PPT 페이지']==2 and state['작업 단계']=='보고서 미리보기·편집' and state['처리 중 표시됨'] is True
+    q.question='링크를 줘';q.history[-1]=h.Turn(role='assistant',content='SSO 인증',sourceIds=['sso'])
+    assert h.retrieve(q)[0]['id']=='sso'
+
+
+def test_offline_screen_answer_includes_state_and_matching_help():
+    q=h.HelpQuestion(question='이 화면에서 다음에 뭘 해?',context='RAMAN',screen={'page':'experiment','stage':'graph','mode':'ratio','ratioStage':'denominator'})
+    value=h.answer(Settings(storage_root=Path('/tmp/rist-help-unused'),llm_base_url=''),q)
+    assert value['mode']=='manual' and value['sources'][0]['id']=='raman-ratio'
+    assert '분모 피크 선택' in value['answer'] and '현재 화면 상태' in value['answer']
+
+
+def test_specific_question_takes_precedence_over_current_tool():
+    from app.help_chat import HelpQuestion, retrieve
+    q = HelpQuestion(question="이 화면에서 의뢰번호 조회는?", context="FTIR", screen={"page":"experiment", "stage":"graph", "mode":"peak-delete"})
+    assert retrieve(q)[0]["id"] == "request"
+    q = HelpQuestion(question="지금 화면에서 무엇을 하면 되나요?", context="TEM", screen={"page":"report-editor", "stage":"report", "tools":["spectrum-pages"]})
+    assert retrieve(q)[0]["id"] == "tem-upload"

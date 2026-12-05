@@ -8,10 +8,12 @@ from typing import Literal
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from .config import Settings
 from .errors import ApiException
 from .llm_client import LocalLlmClient, LlmError
+
+from .help_screen import validate_screen, describe_screen, asks_about_screen, screen_topic_ids, screen_summary
 
 router = APIRouter()
 _slots = BoundedSemaphore(1)
@@ -29,6 +31,12 @@ class HelpQuestion(BaseModel):
     context: Literal['GENERAL', 'FTIR', 'RAMAN', 'TEM', 'XRD'] = 'GENERAL'
     history: list[Turn] = Field(default_factory=list, max_length=20)
     sessionScope: str = Field(default="", max_length=64)
+    screen: dict = Field(default_factory=dict)
+
+    @field_validator('screen', mode='before')
+    @classmethod
+    def screen_is_bounded(cls, value):
+        return validate_screen(value)
 
 @lru_cache(maxsize=1)
 def topics():
@@ -49,6 +57,12 @@ def retrieve(payload):
                 found.append((score, -index, row))
         return [row for _, _, row in sorted(found, key=lambda item: item[:2], reverse=True)[:4]]
     direct = ranked(payload.question)
+    specific = [row for row in direct if row['id'] != 'start']
+    if specific:
+        return specific
+    if payload.screen and asks_about_screen(payload.question):
+        ids = screen_topic_ids(payload.screen, payload.context)
+        return [row for key in ids for row in topics() if row['id'] == key]
     if direct:
         return direct
     # Short follow-ups inherit the assistant's last grounded topic, not a generic
@@ -110,13 +124,15 @@ def recent_topics(payload):
     return []
 
 
-def fallback(rows, reason='unavailable'):
+def fallback(rows, reason='unavailable', screen=None):
     messages = {
         'busy': '지금 다른 질문에 답변 중입니다. 잠시 후 다시 질문해 주세요.',
         'invalid_response': '답변을 확인하지 못했습니다. 다시 질문해 주세요.',
         'unavailable': '지금 로컬 LLM 대화 연결을 사용할 수 없습니다. 잠시 후 다시 시도하고, 계속되면 관리자에게 연결 상태를 확인해 주세요.',
     }
     answer = messages.get(reason, messages['unavailable'])
+    if screen:
+        answer = '현재 화면 상태: ' + screen_summary(screen) + '\n\n' + answer
     if rows:
         answer += '\n\n대신 관련 기본 도움말을 안내합니다.\n\n' + '\n\n'.join(row['title'] + '\n' + row['text'] for row in rows[:2])
     return {'answer': answer, 'sources': sources(rows), 'links': links(rows), 'mode': 'manual', 'reason': reason, 'kind': 'fallback'}
@@ -168,20 +184,20 @@ def navigation_answer(content, rows):
 def answer(settings, payload):
     rows = retrieve(payload)  # Used only if the LLM is unavailable/busy.
     if not _slots.acquire(blocking=False):
-        return fallback(rows, 'busy')
+        return fallback(rows, 'busy', payload.screen if asks_about_screen(payload.question) else None)
     try:
         if not getattr(settings, 'llm_base_url', ''):
-            return fallback(rows)
+            return fallback(rows, screen=payload.screen if asks_about_screen(payload.question) else None)
         with LocalLlmClient(settings.llm_base_url, settings.llm_model, min(max(settings.llm_timeout_seconds, 1), 25), 0.1,
                             min(max(settings.llm_max_tokens, 128), 900), settings.llm_validate_model) as client:
             request = client.build_request_payload(PROMPT + '\n사용법 자료:\n' + manual_text(),
-                json.dumps({'currentScreen': payload.context, 'question': payload.question, 'recentTopics': recent_topics(payload)}, ensure_ascii=False),
+                json.dumps({'currentScreen': payload.context, 'question': payload.question, 'recentTopics': recent_topics(payload), 'screenState': describe_screen(payload.screen)}, ensure_ascii=False),
                 response_format={'type': 'json_object'})
             request['messages'][1:1] = conversation(payload)
             content, _ = client.chat_completion(request)
-        return checked_answer(content) or navigation_answer(content, rows) or fallback(rows, 'invalid_response')
+        return checked_answer(content) or navigation_answer(content, rows) or fallback(rows, 'invalid_response', payload.screen if asks_about_screen(payload.question) else None)
     except (LlmError, ValueError, TypeError, KeyError):
-        return fallback(rows)
+        return fallback(rows, screen=payload.screen if asks_about_screen(payload.question) else None)
     finally:
         _slots.release()
 

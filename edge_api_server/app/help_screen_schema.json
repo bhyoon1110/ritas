@@ -1,0 +1,155 @@
+{
+  "page": {
+    "type": "choice",
+    "label": "화면",
+    "choices": {
+      "dashboard": "대시보드",
+      "account": "회원정보 관리",
+      "operations": "운영 관리",
+      "voc": "VOC 게시판",
+      "experiment": "실험 작업",
+      "report-editor": "보고서 미리보기·편집",
+      "unknown": "확인하지 못한 화면"
+    }
+  },
+  "stage": {
+    "type": "choice",
+    "label": "작업 단계",
+    "choices": {
+      "upload": "데이터 업로드",
+      "graph": "그래프 편집·저장",
+      "viewer": "그래프 뷰어",
+      "analysis": "분석 자료 검토",
+      "report": "보고서 미리보기·편집",
+      "save": "보고서 저장·전송",
+      "unknown": "단계 확인 불가"
+    }
+  },
+  "mode": {
+    "type": "choice",
+    "label": "그래프 조작 모드",
+    "choices": {
+      "pan": "이동(Pan)",
+      "zoom": "영역 확대",
+      "legend": "범례·스타일 편집",
+      "text": "글자 편집",
+      "peak-coordinate": "X좌표 피크 추가",
+      "peak-recommend": "LLM 피크 추천",
+      "peak-delete": "피크 삭제",
+      "peak-add": "피크 추가",
+      "peak-select": "피크 선택",
+      "crop": "영역 자르기",
+      "y-drag": "Y축 이동",
+      "ratio": "비율 선택",
+      "shape-draw": "글자·도형 추가",
+      "shape-edit": "그래프 편집",
+      "axis-scale": "축 조절",
+      "axis-settings": "축 범위 설정"
+    }
+  },
+  "tab": {
+    "type": "choice",
+    "label": "열린 보고서 항목",
+    "choices": {
+      "overview": "표지·요약",
+      "classes": "상 분류",
+      "figure": "그래프·정량 표",
+      "sample": "시료별 내용"
+    }
+  },
+  "ratioStage": {
+    "type": "choice",
+    "label": "비율 선택 단계",
+    "choices": {
+      "range": "분자·분모 영역 선택",
+      "denominator": "분모 피크 선택",
+      "numerator": "분자 피크 선택",
+      "complete": "선택 결과 확인"
+    }
+  },
+  "view": {
+    "type": "choice",
+    "label": "XRD 보기 방식",
+    "choices": {
+      "multi": "여러 시료 비교",
+      "single": "시료 하나씩 보기"
+    }
+  },
+  "tools": {
+    "type": "choices",
+    "label": "열린 도구",
+    "choices": {
+      "plot-tools": "그래프 도구창",
+      "legend": "범례·스타일",
+      "axis": "축 범위 설정",
+      "peak-coordinate": "X좌표 피크 추가",
+      "peak-recommend": "LLM 피크 추천",
+      "ratio": "비율 선택",
+      "ratio-batch": "비율 일괄 계산",
+      "peak-library": "피크 라이브러리",
+      "history": "작업 이력·프로젝트 관리",
+      "ppt-tools": "PPT 자유편집 도구",
+      "spectrum-pages": "Spectrum 개별 장표 선택"
+    }
+  },
+  "rawFiles": {
+    "type": "count",
+    "label": "업로드 목록의 파일 수"
+  },
+  "savedGraphs": {
+    "type": "count",
+    "label": "저장한 그래프 수"
+  },
+  "selectedGraphs": {
+    "type": "count",
+    "label": "보고서 포함 그래프 수"
+  },
+  "activeGraph": {
+    "type": "count",
+    "label": "현재 편집 그래프 순번"
+  },
+  "pptPage": {
+    "type": "count",
+    "label": "현재 PPT 페이지"
+  },
+  "pptPages": {
+    "type": "count",
+    "label": "전체 PPT 페이지 수"
+  },
+  "selectedPages": {
+    "type": "count",
+    "label": "선택한 PPT 페이지 수"
+  },
+  "stack": {
+    "type": "bool",
+    "label": "스택 켜짐"
+  },
+  "freeEdit": {
+    "type": "bool",
+    "label": "PPT 자유편집 켜짐"
+  },
+  "previewReady": {
+    "type": "bool",
+    "label": "PPT 미리보기 이미지 표시됨"
+  },
+  "downloadReady": {
+    "type": "bool",
+    "label": "다운로드 버튼 사용 가능"
+  },
+  "sendReady": {
+    "type": "bool",
+    "label": "전송 버튼 사용 가능"
+  },
+  "working": {
+    "type": "bool",
+    "label": "처리 중 표시됨"
+  },
+  "errorVisible": {
+    "type": "bool",
+    "label": "오류 표시 있음"
+  },
+  "ssoForm": {
+    "type": "bool",
+    "label": "SSO ID·비밀번호 입력 폼 표시됨"
+  }
+}
