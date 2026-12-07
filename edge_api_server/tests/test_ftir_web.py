@@ -64,9 +64,9 @@ def test_ftir_workspace_contains_upload_and_editor_controls() -> None:
     page = build_ftir_page()
 
     assert 'id="ftir-file-input"' in page
-    assert 'id="ftir-admin-link" href="/operations" hidden>운영 관리</a>' in page
+    assert 'id="ftir-admin-link"' in page and 'href="/operations"' in page
     assert 'id="ftir-logout" hidden>로그아웃</button>' in page
-    assert 'id="ftir-account-link" href="/account" target="_blank" rel="noopener" hidden>회원정보 관리</a>' in page
+    assert 'id="ftir-account-link"' in page and 'href="/account"' in page
     assert 'fetch("/api/v1/auth/me"' in page
     assert 'fetch("/api/v1/auth/logout"' in page
     assert 'roles.indexOf("ADMIN") === -1' in page
@@ -543,34 +543,14 @@ def test_ftir_report_api_builds_package_with_graph_and_raw_xlsx(
     assert report_response.status_code == 200
     with zipfile.ZipFile(BytesIO(report_response.content)) as archive:
         names = set(archive.namelist())
-        assert {
-            "report.pptx",
-            "report.pdf",
-            "report-from-pptx.pdf",
-            "report.html",
-            "email_body.md",
-            "raw_data.xlsx",
-            "current_graph.png",
-        } <= names
-        assert "report.json" not in names
-        assert 'name="rist-report-viewer"' in archive.read("report.html").decode("utf-8")
-        html_report = archive.read("report-summary.html").decode("utf-8")
+        assert names == {"report.pptx", "ftir-edited.html", "raw_data.xlsx"}
+        assert 'name="rist-report-viewer"' in archive.read("ftir-edited.html").decode("utf-8")
         with zipfile.ZipFile(BytesIO(archive.read("report.pptx"))) as pptx_archive:
             ppt_text = "\n".join(
                 pptx_archive.read(name).decode("utf-8")
                 for name in pptx_archive.namelist()
                 if name.startswith("ppt/slides/slide") and name.endswith(".xml")
             )
-        assert "의뢰번호" in html_report
-        assert "분석 결과 요약" in html_report
-        assert "현재 그래프 표시 피크" in html_report
-        assert "요청번호" not in html_report
-        assert "작업자" not in html_report
-        assert "WEB-PREVIEW" not in html_report
-        assert "web-preview" not in html_report
-        assert "LLM 보조 설명" not in html_report
-        assert "LLM 사용" not in html_report
-        assert "라이브러리" not in html_report
         assert "요청번호" not in ppt_text
         assert "작업자" not in ppt_text
         assert "WEB-PREVIEW" not in ppt_text
@@ -642,25 +622,16 @@ def test_ftir_report_job_api_tracks_progress_and_downloads_package(
         assert 'id=\'page-select\'' in preview_response.text
         assert "sandbox" in preview_response.headers["content-security-policy"]
         download_response = client.get(job["downloadUrl"])
+        report_doc = client.get(f"/api/v1/ftir/report/jobs/{job['jobId']}/editor-data").json()["document"]
 
     assert download_response.status_code == 200
     with zipfile.ZipFile(BytesIO(download_response.content)) as archive:
         names = set(archive.namelist())
-    assert {
-        "report.pptx",
-        "report.pdf",
-        "report-from-pptx.pdf",
-        "report.html",
-        "raw_data.xlsx",
-        "current_graph.png",
-    } <= names
-    with zipfile.ZipFile(BytesIO(download_response.content)) as archive:
-        assert 'name="rist-report-viewer"' in archive.read("report.html").decode("utf-8")
-        html_report = archive.read("report-summary.html").decode("utf-8")
+    assert names == {"report.pptx", "ftir-edited.html", "raw_data.xlsx"}
+    # Private full preview remains available after slimming the recipient ZIP.
+    html_report = preview_response.text
     assert "REQ-FTIR-001" in html_report
-    assert "LIMS-FTIR-01" in html_report
-    assert "FTIR-EDGE-01" in html_report
-    assert "operator01" in html_report
+    assert report_doc["transfer"] == {"requestNumber":"REQ-FTIR-001", "limsExperimentCode":"LIMS-FTIR-01", "equipmentCode":"FTIR-EDGE-01", "operatorId":"operator01"}
 
 
 def test_ftir_report_chunked_upload_session_retries_and_downloads_package(

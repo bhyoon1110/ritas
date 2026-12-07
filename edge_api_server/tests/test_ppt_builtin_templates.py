@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app.ppt_templates import BUILTIN_XRD_ID, BUILTIN_XRD
+from app.ppt_templates import BUILTIN_XRD_ID, BUILTIN_XRD, BUILTIN_FTIR_ID, BUILTIN_FTIR
 from tests.test_mail_address_book import client
 from tests.test_ppt_templates import URL, HEADERS, create, value
 
@@ -18,9 +18,8 @@ def test_builtin_is_visible_without_importing_or_seeding_private_storage(client,
     headers = {**HEADERS, 'x-test-user': user}
     response = client.get(URL, headers=headers)
     assert response.status_code == 200
-    assert response.json() == {'revision': 0, 'items': [dict(
-        id=BUILTIN_XRD_ID, name=BUILTIN_XRD['content']['name'], experiment='XRD',
-        builtin=True, default=True, readOnly=True)]}
+    expected = [BUILTIN_XRD] + ([BUILTIN_FTIR] if user != 'xrd' else [])
+    assert response.json() == {'revision': 0, 'items': [dict(id=i['id'], name=i['content']['name'], experiment=i['content']['experiment'], builtin=True, default=True, readOnly=True) for i in expected]}
     read = client.get(URL+'/'+BUILTIN_XRD_ID, headers=headers)
     assert read.json() == dict(BUILTIN_XRD, revision=0)
     assert 'no-store' in read.headers['cache-control']
@@ -33,7 +32,7 @@ def test_builtin_is_visible_without_importing_or_seeding_private_storage(client,
 @pytest.mark.parametrize('user', ['ftir', 'raman', 'tem', 'no-project'])
 def test_builtin_requires_xrd_permission_even_with_guessed_id(client, user):
     headers = {**HEADERS, 'x-test-user': user}
-    assert client.get(URL, headers=headers).json()['items'] == []
+    assert [i['id'] for i in client.get(URL, headers=headers).json()['items']] == ([BUILTIN_FTIR_ID] if user == 'ftir' else [])
     assert client.get(URL+'/'+BUILTIN_XRD_ID, headers=headers).status_code == 404
     assert client.request('DELETE', URL+'/'+BUILTIN_XRD_ID, json={'revision': 0}, headers=headers).status_code == 404
 
@@ -46,7 +45,7 @@ def test_builtin_preserves_private_capacity_names_revisions_and_existing_files(c
     response = create(client, data=private)
     assert response.status_code == 201
     selected = response.json()['selectedId']
-    assert selected != BUILTIN_XRD_ID and len(response.json()['items']) == 2
+    assert selected != BUILTIN_XRD_ID and len(response.json()['items']) == 3
     path = next((tmp_path/'user-ppt-templates').glob('*.json'))
     before = path.read_bytes()
     for _ in range(2):
@@ -63,10 +62,22 @@ def test_builtin_preserves_private_capacity_names_revisions_and_existing_files(c
     assert path.read_bytes() == before
     deleted = client.request('DELETE', URL+'/'+selected, json={'revision': 1}, headers=HEADERS)
     assert deleted.status_code == 200
-    assert [i['id'] for i in deleted.json()['items']] == [BUILTIN_XRD_ID]
+    assert [i['id'] for i in deleted.json()['items']] == [BUILTIN_XRD_ID, BUILTIN_FTIR_ID]
     assert deleted.json()['revision'] == 2
 
 
 @pytest.mark.parametrize('headers, code', [({}, 401), ({**HEADERS, 'x-test-user': 'pending'}, 403)])
 def test_builtin_requires_active_authentication(client, headers, code):
     assert client.get(URL+'/'+BUILTIN_XRD_ID, headers=headers).status_code == code
+
+@pytest.mark.parametrize('user,allowed', [('ftir',True),('admin',True),('xrd',False),('raman',False),('tem',False),('no-project',False)])
+def test_ftir_builtin_is_authorized_read_only_and_not_copied_into_private_book(client, tmp_path, user, allowed):
+    headers={**HEADERS,'x-test-user':user}
+    result=client.get(URL+'/'+BUILTIN_FTIR_ID,headers=headers)
+    assert result.status_code==(200 if allowed else 404)
+    if allowed:
+        assert result.json()['content']['nativeTemplate']=='ftir-compact-20261208'
+        assert result.json()['default'] and result.json()['readOnly']
+    for method,body in [('DELETE',{'revision':0}),('PUT',{'revision':0,'content':value()})]:
+        assert client.request(method,URL+'/'+BUILTIN_FTIR_ID,json=body,headers=headers).status_code==(403 if allowed else 404)
+    assert not list((tmp_path/'user-ppt-templates').glob('*.json'))

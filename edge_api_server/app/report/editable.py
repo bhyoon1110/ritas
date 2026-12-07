@@ -105,7 +105,7 @@ def document_from_dict(value, *, image_path):
 
 
 def editor_document(document):
-    return {"title": document.title, "transfer": {key: document.pk.get("experimentCode" if key == "limsExperimentCode" else key, "")
+    return {"nativeTemplate": document.traceability.get("reportLayout"), "title": document.title, "transfer": {key: document.pk.get("experimentCode" if key == "limsExperimentCode" else key, "")
                                                    for key in TRANSFER_FIELDS},
             "sections": [{"sectionId": s.section_id, "heading": s.heading, "paragraphs": s.paragraphs,
                           "bullets": s.bullets, "columns": s.table.columns if s.table else None,
@@ -120,6 +120,10 @@ def editor_document(document):
 
 def apply_edits(document, changes, project):
     """Shape/limits are validated separately. Scientific graph data is untouched."""
+    if changes.get("nativeTemplate") == "legacy":
+        document.traceability.pop("reportLayout", None)
+    elif changes.get("nativeTemplate"):
+        document.traceability["reportLayout"] = changes["nativeTemplate"]
     document.title = changes["title"]
     apply_transfer(document, changes["transfer"], project)
     for item in changes["sections"]:

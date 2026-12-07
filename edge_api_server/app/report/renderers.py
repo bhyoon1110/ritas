@@ -1238,6 +1238,9 @@ def _pptx_slide_payloads(document: ReportDocument) -> list[dict[str, object]]:
 
 
 def _pptx_base_slide_payloads(document: ReportDocument) -> list[dict[str, object]]:
+    from .ftir_compact import enabled, payloads
+    if enabled(document):
+        return payloads(document)
     slides: list[dict[str, object]] = [_pptx_title_payload(document)]
     if uses_posco_template(document.experiment_code):
         slides.append({"xml": _pptx_traceability_slide(document), "rels": _pptx_slide_rels(),
@@ -1736,8 +1739,11 @@ def _pptx_title_slide(document: ReportDocument) -> str:
         experiment = "Raman" if document.experiment_code.strip().upper() in {"RAMAN", "RIN", "RIN-RAMAN"} else "FT-IR"
         shapes = [supplied_cover_picture().xml(1000, "rId2").decode("utf-8"),
                   supplied_cover_logo().xml(1001, "rId3").decode("utf-8")]
-        shapes += [_pptx_shape(**spec) for spec in cover_shapes(
-            experiment, document.title, values_and_refs(document)[0])]
+        specs = cover_shapes(experiment, document.title, values_and_refs(document)[0])
+        from .ftir_compact import enabled, cover_specs
+        if enabled(document):
+            specs = cover_specs(document, specs)
+        shapes += [_pptx_shape(**spec) for spec in specs]
         return _pptx_frame(shapes, document=document, show_master=False)
     shapes = [
         _pptx_shape(2, "Left accent", x=0, y=0, cx=365760, cy=PPTX_SLIDE_H, fill=PPTX_BLUE, line=None),

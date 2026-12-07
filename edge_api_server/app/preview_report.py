@@ -532,6 +532,10 @@ def build_preview_report_package(
                 )
             ]
 
+        if _is_ftir_experiment(experiment_code):
+            from .report.ftir_compact import initialize
+            initialize(document)
+
         _emit_progress(progress, "raw", 72, "raw 데이터를 엑셀로 정리하는 중입니다.")
         atomic_write_json(report_dir / "report.json", document.to_dict())
         (report_dir / "report.md").write_text(document.to_markdown(), encoding="utf-8")
@@ -554,6 +558,9 @@ def build_preview_report_package(
             report_dir / "report.pptx",
             report_dir / "report-from-pptx.pdf",
         )
+        from .report.ftir_mail import prepare_capture, write_mail
+        prepare_capture(document, report_dir)
+        write_mail(document, report_dir)
         from .report.spectrum_viewer import build_spectrum_viewer
 
         _emit_progress(progress, "preview", 93, "PPT 페이지와 열람용 그래프를 준비하는 중입니다.")
@@ -576,6 +583,7 @@ def build_preview_report_package(
             report_dir,
             job_root / "input",
             include_raw_files=False,
+            delivery_files=("report.pptx", "ftir-edited.html", "raw_data.xlsx") if _is_ftir_experiment(experiment_code) else None,
         )
         return tmp_root, package
     except Exception:
@@ -653,10 +661,9 @@ def run_preview_report_job(
         report_options['transfer'] = transfer
         document_path = tmp_root / 'job/report/report.json'
         if document_path.is_file():
-            from .report_mail import mail_payload
+            from .report.ftir_mail import delivery_payload
             saved_document = json.loads(document_path.read_text(encoding='utf-8'))
-            auxiliary = saved_document.get('auxiliary', {})
-            report_options['email'] = mail_payload(auxiliary.get('email_subject', ''), auxiliary.get('email_body', ''), saved_document.get('deliveryEmail'))
+            report_options['email'] = delivery_payload(saved_document, document_path.parent)
         package = register_generated_report_package(
             settings=settings,
             database=database,

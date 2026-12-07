@@ -364,3 +364,22 @@ def test_send_preview_report_package_publishes_and_queues(
     assert database.values["package_sha256"] == hashlib.sha256(package_bytes).hexdigest()
     assert database.report_runs[0]["is_test"] is False
     assert any(item["artifact_type"] == "ZIP" for item in database.artifacts)
+
+
+def test_ftir_review_preview_is_retained_privately_without_becoming_attachment(tmp_path):
+    from app.report.spectrum_viewer import spectrum_preview_response, VIEWER_MARKER
+    root=tmp_path/'shared'
+    source=tmp_path/'temp'/'report-package.zip'
+    source.parent.mkdir()
+    with zipfile.ZipFile(source,'w') as archive:
+        for name in ('report.pptx','ftir-edited.html','raw_data.xlsx'):
+            archive.writestr(name,b'test artifact')
+    (source.parent/'report.html').write_text(VIEWER_MARKER+' private preview',encoding='utf-8')
+    database=CapturingDatabase()
+    published=register_generated_report_package(settings=settings(root),database=database,
+        report_id='compact-report',package_path=source,experiment_code='FTIR')
+    preview=published.parent/'preview/report.html'
+    assert preview.read_text()==VIEWER_MARKER+' private preview'
+    assert b'private preview' in spectrum_preview_response(published,preview).body
+    assert not any('preview/report.html' in str(item) for item in database.artifacts)
+    assert {item['artifact_type'] for item in database.artifacts}=={'ZIP','PPTX','HTML','XLSX'}

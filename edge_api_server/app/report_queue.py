@@ -505,6 +505,13 @@ def register_generated_report_package(
         source_path=package_path,
     )
     _extract_report_artifacts(published)
+    # Author/review preview is retained privately, not an attachment/artifact.
+    if str(experiment_code).upper().replace("-", "") in {"FTIR", "IR"}:
+        preview = package_path.parent / "report.html"
+        if preview.is_file():
+            private_preview = published.parent / "preview/report.html"
+            private_preview.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(preview, private_preview)
     _register_shared_report(
         settings=settings,
         database=database,

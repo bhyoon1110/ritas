@@ -52,6 +52,10 @@ def edit_pages(document, pptx_path):
                 labels["완료일"] = "completionDate"
                 for n, (label, _) in enumerate(renderers._document_metadata(document)):
                     bindings[f"Meta card {n}"] = [labels[label]] if label in labels else []
+            from .ftir_compact import enabled
+            if kind == "title" and enabled(document):
+                all_refs = values_and_refs(document)[1]
+                bindings["Cover conditions"] = sum((all_refs.get(k, []) for k in ("equipmentName", "conditions", "environment")), [])
             if kind == "overview":
                 for name, section_id in (("Summary", "summary"), ("Findings", "key_findings")):
                     bindings[name + " text"] = body_refs(document, section_id)
@@ -67,6 +71,8 @@ def edit_pages(document, pptx_path):
                 bindings["Slide title"] = [section_ref(sid, "heading")] if sid != "report_transfer" else []
                 bindings["Content text"] = body_refs(document, sid)
                 bindings["Table explanation"] = body_refs(document, sid)
+            if kind == "ftir-results":
+                bindings["FTIR interpretation"] = body_refs(document, sid)
             if kind == "image":
                 bindings["Caption card"] = body_refs(document, sid)
             if kind == "added":

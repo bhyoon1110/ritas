@@ -127,6 +127,7 @@ def test_multi_graph_packages_and_immutable_revision_keep_distinct_images(experi
         with zipfile.ZipFile(new.package_path) as archive:
             with zipfile.ZipFile(BytesIO(original)) as old_archive:
                 assert archive.read("raw_data.xlsx") == old_archive.read("raw_data.xlsx")
+            read = (lambda name: (new.tmp_root/"job/report"/name).read_bytes()) if experiment == "FT-IR" else archive.read
             rows = xlsx_rows(archive.read("raw_data.xlsx"))
             if experiment == "FT-IR":
                 assert rows == [
@@ -136,9 +137,10 @@ def test_multi_graph_packages_and_immutable_revision_keep_distinct_images(experi
                 assert "DPT 원본 측정값" in saved["traceability"]["sourceSummary"]
                 from edge_api_server.tests.test_ftir_graph_exports import html_payload
                 with zipfile.ZipFile(BytesIO(original)) as old_archive:
+                    assert set(archive.namelist()) == {"report.pptx", "ftir-edited.html", "raw_data.xlsx"}
                     for name in spectrum_viewer.FTIR_GRAPH_EXPORTS:
-                        assert archive.read(name) == old_archive.read(name)
-                raw = html_payload(archive.read("ftir-raw-all.html").decode())
+                        assert read(name) == (old.tmp_root/"job/report"/name).read_bytes()
+                raw = html_payload(read("ftir-raw-all.html").decode())
                 assert raw["figure"]["data"][0]["x"] == [4000, 1700, 400]
                 exported = html_payload(archive.read("ftir-edited.html").decode())
                 assert [g["title"] for g in exported["graphs"]] == [g["title"] for g in payload["reportGraphs"]]
@@ -146,14 +148,14 @@ def test_multi_graph_packages_and_immutable_revision_keep_distinct_images(experi
             else:
                 assert list(rows[0].values()) == ["Axis", *[s.label for s in graph_raw_series(payload["reportGraphs"])]]
                 assert not set(spectrum_viewer.FTIR_GRAPH_EXPORTS) & set(archive.namelist())
-            images = [archive.read(f"saved-graph-{i}.png") for i in range(1, 11)]
+            images = [read(f"saved-graph-{i}.png") for i in range(1, 11)]
             assert len(set(images)) == 10
-            html = archive.read("report.html").decode()
+            html = read("report.html").decode()
             assert 'id=\'graph-choice\'' in html
             assert "비교 그래프 1" in html and "비교 그래프 2" in html
             assert "XMLHttpRequest" not in html and "contenteditable" not in html
             with zipfile.ZipFile(BytesIO(archive.read("report.pptx"))) as ppt:
-                media = [ppt.read(name) for name in ppt.namelist() if name.startswith("ppt/media/image")]
+                media = [ppt.read(name) for name in ppt.namelist() if name.startswith("ppt/media/image") or name.startswith("ppt/media/ftir-result-")]
                 assert all(image in media for image in images)
     finally:
         for job_id in list(store._jobs): store.remove(job_id)

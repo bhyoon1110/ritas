@@ -23,7 +23,7 @@ from .report.canvas import ObjectEdit
 from .report.pages import AddedPage, PageEdits
 from .report_queue import register_generated_report_package
 from .storage import atomic_write_json
-from .report_mail import mail_payload, edit_text_size
+from .report_mail import edit_text_size
 from rist_common.plotting.floating_panels import floating_panels_html
 from rist_common.plotting.file_progress import file_progress_script
 
@@ -59,6 +59,7 @@ class ReportEdit(BaseModel):
     variables: list[CommonVariable] = Field(default_factory=list, max_length=32)
     pageEdits: PageEdits | None = None
     canvasEdits: dict[str, list[ObjectEdit]] | None = None
+    nativeTemplate: str | None = Field(default=None, max_length=50)
 
 
 def job_response(job, prefix):
@@ -93,6 +94,9 @@ def _load_document(job):
 
 def _validate_changes(changes, document):
     values = changes.model_dump()
+    from .report.ftir_compact import VERSION
+    if values.get("nativeTemplate") is not None and (values["nativeTemplate"] not in {VERSION, "legacy"} or not (reports._is_ftir_experiment(document.experiment_code) or document.section("functional_groups"))):
+        raise ValueError("이 실험에서 사용할 수 없는 기본 양식입니다.")
     from .report.pptx_protection import validate_protection
     values['pptxProtection'] = validate_protection(values['pptxProtection'] if values['pptxProtection'] is not None else document.pptx_protection)
     from .report_mail import normalize_delivery
@@ -154,6 +158,8 @@ def _validate_changes(changes, document):
     from .report.renderers import _pptx_base_slide_payloads
     apply(candidate, compose(candidate, _pptx_base_slide_payloads(candidate)), validate_only=True,
           previous_edits=document.canvas_edits)
+    from .report.ftir_mail import validate_capture_budget
+    validate_capture_budget(candidate)
     return values
 
 
@@ -206,6 +212,9 @@ def _write_revision(store, new_job, old_job, changes, project, settings, databas
         reports.render_report_formats(document, report_dir, formats,
                                       pdf_font_path=reports._preview_pdf_font_path(settings))
         reports.convert_pptx_to_pdf(report_dir / "report.pptx", report_dir / "report-from-pptx.pdf")
+        from .report.ftir_mail import prepare_capture, write_mail
+        prepare_capture(document, report_dir)
+        write_mail(document, report_dir)
         if deck_pdf:
             # Once the analyst edits the deck, both downloadable PDFs must use
             # that exact page list rather than the automatic prose summary.
@@ -215,14 +224,15 @@ def _write_revision(store, new_job, old_job, changes, project, settings, databas
                               figure=analysis.get("viewerFigure") or analysis.get("figure") or {},
                               analysis=analysis_preview(document), graphs=analysis.get("reportGraphs") or [])
         package = reports.build_report_package(report_dir, tmp_root / "job/input", include_raw_files=False,
-                                               pptx_protection=document.pptx_protection)
+                                               pptx_protection=document.pptx_protection,
+                                               delivery_files=("report.pptx", "ftir-edited.html", "raw_data.xlsx") if reports._is_ftir_experiment(project) else None)
+        from .report.ftir_mail import delivery_payload
         transfer = changes["transfer"]
         package = register_generated_report_package(settings=settings, database=database,
             owner_user_id=new_job.owner_user_id, report_id=new_job.job_id, package_path=package, experiment_code=project,
             request_number=transfer["requestNumber"], equipment_code=transfer["equipmentCode"], operator_id=transfer["operatorId"],
             report_options={"revisionOf": old_job.job_id, "reviewed": True, "transfer": transfer,
-                            "email": mail_payload(
-                                document.auxiliary_texts.get('email_subject', ''), document.auxiliary_texts.get('email_body', ''), document.delivery_email)})
+                            "email": delivery_payload(document.to_dict(), report_dir)})
         new_job.transfer_metadata = dict(transfer)
         store.complete(new_job.job_id, tmp_root=tmp_root, package_path=package)
     except Exception:
@@ -296,6 +306,15 @@ def install_report_editor(router, kind):
         result["authenticatedOperatorId"] = str(identity.get("employee_id") or identity.get("subject") or
             (getattr(context, "login_id", "") if identity else ""))[:100]
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @router.get(prefix + "/{job_id}/mail-capture", tags=[kind])
+    def mail_capture(request: Request, job_id: str):
+        job = _authorized_job(request, job_id, kind)
+        from .report.ftir_mail import CAPTURE
+        path = job.tmp_root / "job/report" / CAPTURE
+        if not path.is_file():
+            return Response(status_code=204, headers={"Cache-Control": "no-store"})
+        return Response(path.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"})
 
     @router.get(prefix + "/{job_id}/edit-layout", tags=[kind])
     def layout(request: Request, job_id: str):

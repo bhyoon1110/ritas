@@ -6146,7 +6146,8 @@ def preview_ftir_report_job(request: Request, job_id: str) -> HTMLResponse:
     require_report_job_owner(request, job, "FTIR")
     if job.status != "completed" or job.package_path is None:
         raise ApiException(409, "FTIR_REPORT_JOB_NOT_READY", "보고서가 아직 완성되지 않았습니다.")
-    return spectrum_preview_response(job.package_path)
+    private_preview = job.tmp_root / "job/report/report.html" if job.tmp_root else None
+    return spectrum_preview_response(job.package_path, private_preview)
 
 
 @router.get("/api/v1/ftir/report/jobs/{job_id}/download", tags=["ftir"])

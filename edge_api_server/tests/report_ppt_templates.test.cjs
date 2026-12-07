@@ -156,3 +156,17 @@ test('XRD manager selects read-only default visually once and uses native apply 
   assert.equal(requests[0].url,'/api/v1/report-ppt/templates/personal');
   assert.equal(select.value,'personal');
 });
+
+test('FTIR native default is selected and applied without XRD-only checks',t=>{
+  const w=setup(t),d=w.document,requests=[],applied=[];
+  w.XMLHttpRequest=function(){this.open=(method,url)=>{this.url=url;};this.setRequestHeader=()=>{};this.send=()=>requests.push(this);};
+  const respond=value=>{const r=requests.shift();r.status=200;r.responseText=JSON.stringify(value);r.onload();};
+  const builtin={id:'builtin-ftir-20261208',name:'FTIR 기본 양식 · 표지와 분석 결과',experiment:'FTIR',builtin:true,default:true,readOnly:true};
+  const m=new w.RistPptTemplates.Manager({host:d.getElementById('host'),experiment:'FTIR',layout:()=>layout(),state:()=>({}),applyNative:v=>applied.push(v)});
+  m.lock(false);d.querySelector('summary').click();respond({revision:0,items:[builtin]});
+  respond({content:{version:3,name:builtin.name,experiment:'FTIR',nativeTemplate:'ftir-compact-20261208'}});
+  const apply=[...d.querySelectorAll('button')].find(b=>b.textContent==='양식 적용');
+  assert(!apply.disabled);apply.click();assert.deepEqual(applied,['ftir-compact-20261208']);
+  assert(d.body.textContent.includes('최대 4개 그래프/장'));
+  assert(d.querySelector('[aria-label="선택한 PPT 템플릿 삭제"]').disabled);
+});

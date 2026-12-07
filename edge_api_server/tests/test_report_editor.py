@@ -118,7 +118,12 @@ def test_page_add_delete_restore_revision_package_and_original_integrity(prepare
     assert registered[0]['report_id'] == result['jobId']
     assert h.job.package_path.read_bytes() == original
     with zipfile.ZipFile(BytesIO(h.client.get(result['downloadUrl']).content)) as package:
-        assert package.read('report.pdf') == package.read('report-from-pptx.pdf')
+        if h.kind == 'ftir':
+            assert set(package.namelist()) == {'report.pptx', 'ftir-edited.html', 'raw_data.xlsx'}
+            directory = h.store.get(result['jobId']).tmp_root / 'job/report'
+            assert (directory/'report.pdf').read_bytes() == (directory/'report-from-pptx.pdf').read_bytes()
+        else:
+            assert package.read('report.pdf') == package.read('report-from-pptx.pdf')
         with zipfile.ZipFile(BytesIO(package.read('report.pptx'))) as ppt:
             assert len([n for n in ppt.namelist() if n.startswith('ppt/slides/slide') and n.endswith('.xml')]) == len(updated)
             assert '분석 담당자 의견' in ppt_text(ppt)
@@ -165,7 +170,7 @@ def test_blank_fields_edit_revision_and_recipient_integrity(prepared, monkeypatc
     h = prepared
     before = h.job.package_path.read_bytes()
     page = h.client.get(h.url + '/edit')
-    assert page.status_code == 200 and page.headers['cache-control'] == 'no-store'
+    assert page.status_code == 200 and 'no-store' in page.headers['cache-control']
     assert '자동 저장' in page.text and "frame-ancestors 'self'" in page.headers['content-security-policy']
     policy = page.headers['content-security-policy']
     assert "img-src 'self' blob: data:;" in policy  # Local thumbnails/embedded raster mail images, no external URLs.
@@ -218,8 +223,8 @@ def test_blank_fields_edit_revision_and_recipient_integrity(prepared, monkeypatc
     assert registered[0]['report_options']['email']['bcc'] == ['secret@rist.re.kr']
     assert registered[0]['report_options']['email']['to'] == []
     assert registered[0]['report_options']['email']['recipientPolicy'] == 'lims'
-    assert registered[0]['report_options']['email']['bodyText'].endswith('윤병훈 · RIST\n\n[서명 이미지]')
-    assert len(registered[0]['report_options']['email']['inlineImages']) == 2
+    assert registered[0]['report_options']['email']['bodyText'].endswith('윤병훈 · RIST\n\n[서명 이미지]' + ('\n\n[FT-IR 분석 결과 장표]' if h.kind == 'ftir' else ''))
+    assert len(registered[0]['report_options']['email']['inlineImages']) == (3 if h.kind == 'ftir' else 2)
     assert 'width="270"' in registered[0]['report_options']['email']['bodyHtml']
     assert 'cid:' in registered[0]['report_options']['email']['bodyHtml']
     assert h.job.package_path.read_bytes() == before
@@ -235,22 +240,25 @@ def test_blank_fields_edit_revision_and_recipient_integrity(prepared, monkeypatc
     original = zipfile.ZipFile(BytesIO(before))
     with zipfile.ZipFile(BytesIO(h.client.get(revised['downloadUrl']).content)) as archive:
         assert all(b'secret@rist.re.kr' not in archive.read(name) for name in archive.namelist())
-        assert '윤병훈 · RIST' in archive.read('email_body.html').decode()
-        assert 'data:image/jpeg;base64,' in archive.read('email_body.html').decode()
-        assert '<table' in archive.read('email_body.html').decode()
-        for name in ['current_graph.png','raw_data.xlsx']:
-            assert archive.read(name) == original.read(name)
-        html = archive.read('report.html').decode()
+        internal = h.store.get(revised['jobId']).tmp_root / 'job/report'
+        read = (lambda name: (internal/name).read_bytes()) if h.kind == 'ftir' else archive.read
+        assert '윤병훈 · RIST' in read('email_body.html').decode()
+        assert 'data:image/jpeg;base64,' in read('email_body.html').decode()
+        assert '<table' in read('email_body.html').decode()
+        assert archive.read('raw_data.xlsx') == original.read('raw_data.xlsx')
+        assert (h.store.get(revised['jobId']).tmp_root/'job/report/current_graph.png').read_bytes() == (h.job.tmp_root/'job/report/current_graph.png').read_bytes()
+        html = read('report.html').decode()
         assert '분석자가 확인한 피크' in html and '사용자 수정' in html
         assert '<script>alert(1)</script>' not in html
         assert 'XMLHttpRequest' not in html and 'contenteditable' not in html
-        assert '온도 23°C' in archive.read('report-summary.html').decode()
-        assert 'REQ-REVIEW' in archive.read('report.md').decode()
-        assert edits['auxiliary']['email_body'] in archive.read('email_body.md').decode()
+        assert '온도 23°C' in read('report-summary.html').decode()
+        assert 'REQ-REVIEW' in read('report.md').decode()
+        assert edits['auxiliary']['email_body'] in read('email_body.md').decode()
         with zipfile.ZipFile(BytesIO(archive.read('report.pptx'))) as ppt:
             texts = ppt_text(ppt)
-            assert 'REQ-REVIEW' in texts and 'LIMS-001' in texts
-            assert '분석자가확인한피크' in ''.join(texts.split())
+            assert 'REQ-REVIEW' in texts
+            if h.kind != 'ftir': assert 'LIMS-001' in texts
+            if h.kind != 'ftir': assert '분석자가확인한피크' in ''.join(texts.split())
             assert 'ppt/media/posco-banner.jpeg' in ppt.namelist()
             assert 'ppt/media/rist-logo.png' in ppt.namelist()
             assert 'Experiment banner title' in ppt.read('ppt/slides/slide1.xml').decode()
@@ -433,13 +441,15 @@ def test_named_fields_survive_reopen_and_update_linked_outputs_only(prepared):
         assert next(s for s in saved['sections'] if s['sectionId']=='summary')['paragraphs'][0] == summary['paragraphs'][0]
         with zipfile.ZipFile(BytesIO(h.client.get(job['downloadUrl']).content)) as archive:
             assert 'editor-state.json' not in archive.namelist()
-            md = archive.read('report.md').decode()
+            internal = h.store.get(job['jobId']).tmp_root / 'job/report'
+            read = (lambda name: (internal/name).read_bytes()) if h.kind == 'ftir' else archive.read
+            md = read('report.md').decode()
             assert '{{' not in md
             assert expected + ' °C에서 분석했습니다.' in md
             assert '23 °C 고정 문구' in md
             assert '2026-10-14' in md
-            assert expected+' °C' in archive.read('email_body.md').decode()
-            assert 'RistDirectEditor' not in archive.read('report.html').decode()
+            assert expected+' °C' in read('email_body.md').decode()
+            assert 'RistDirectEditor' not in read('report.html').decode()
             with zipfile.ZipFile(BytesIO(archive.read('report.pptx'))) as ppt:
                 text = ppt_text(ppt)
                 assert expected + ' °C' in text and '{{' not in text

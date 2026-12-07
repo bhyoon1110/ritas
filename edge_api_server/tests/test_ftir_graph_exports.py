@@ -18,6 +18,11 @@ from edge_api_server.tests.test_spectrum_viewer import sample_figure
 from edge_api_server.tests.test_ftir_raw_xlsx import xlsx_rows
 
 
+@pytest.fixture(autouse=True)
+def preview_auth(monkeypatch):
+    monkeypatch.setenv("RIST_AUTH_ENABLED", "false")
+
+
 def html_payload(content):
     return json.loads(re.search(r"<script type='application/json' id='report-data'>(.*?)</script>", content, re.S)[1])
 
@@ -96,11 +101,7 @@ def test_full_raw_survives_hidden_samples_crop_and_background_job(tmp_path, monk
             assert job["status"] == "completed", job
             response = client.get(job["downloadUrl"])
         with zipfile.ZipFile(BytesIO(response.content)) as archive:
-            assert set(viewer.FTIR_GRAPH_EXPORTS) <= set(archive.namelist())
-            raw = html_payload(archive.read("ftir-raw-all.html").decode())["figure"]
-            assert [t["name"] for t in raw["data"]] == [s.label for s in series]
-            for trace, source in zip(raw["data"], series):
-                assert trace["x"] == source.axis and trace["y"] == source.values
+            assert set(archive.namelist()) == {"report.pptx", "ftir-edited.html", "raw_data.xlsx"}
             final = html_payload(archive.read("ftir-edited.html").decode())["figure"]
             assert final["layout"]["xaxis"]["range"] == [1800, 1600]
             assert final["data"][1]["name"] == "C=O"

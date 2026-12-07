@@ -38,7 +38,7 @@
   var inputs = {}, sections = [], auxiliary = {};
   var saved = "", timer = null, composing = false, cellEditing = false, sending = false, activeRevision = null, retries = 0;
   var refs = {}, variables = [], layoutSequence = 0, canvas = null;
-  var mailEditor = null;
+  var mailEditor = null, mailCapture = null, nativeTemplate = null;
   var pptxPassword = null;
   var pptTemplates = null, pptLayout = null;
   var pageEdits = {hidden:[],added:[]}, pageFields = [], pageBox = null, pageEditing = false, structureDirty = false, layoutReady = false, layoutStructure = "";
@@ -65,6 +65,7 @@
   });
   if(window.RistCanvasEditor) canvas=new window.RistCanvasEditor({
     editing:cellActivity,
+    historyContext:function(){return nativeTemplate;},restoreHistoryContext:function(value){nativeTemplate=value;},
     changed:changed,message:message,mode:function(value){direct.canvasMode(value);},
     upload:function(file,done,savedGraph){
       if(busy||activeRevision){done(new Error("보고서 저장이 끝난 뒤 이미지를 첨부하세요."));return;}
@@ -82,7 +83,11 @@
     canvasHost.parentNode.insertBefore(templateHost,canvasHost);
     pptTemplates=new window.RistPptTemplates.Manager({host:templateHost,experiment:project.replace("-",""),
       layout:function(){return pptLayout;},state:function(){return canvas.value();},apply:function(edits){return canvas.applyStyles(edits);},
-      upload:function(file,done){canvas.uploadTemplateBackground(file,done);}});
+      upload:function(file,done){canvas.uploadTemplateBackground(file,done);},
+      nativeError:function(){return project.replace("-","")!=="FTIR"?"이 실험의 기본 양식이 아닙니다.":
+        nativeTemplate==="ftir-compact-20261208"?"":pageEdits.hidden.length||pageFields.length||(pageEdits.order||[]).length?"추가한 페이지와 자유편집을 유지하려면 현재 양식을 사용하세요. 새 기본 양식은 새 보고서 생성 시 자동 적용됩니다.":window.RistPptTemplates.nativeDefaultError(canvas.value(),nativeTemplate);},
+      nativeMessage:"FTIR 기본 양식을 반영합니다. 기존 보고서는 작업 이력에 유지됩니다.",
+      applyNative:function(value){return canvas.restoreNativeDefaults(value);}});
   }
   if(workflow && canvas && window.RistSavedGraphs) new window.RistSavedGraphs({
     canvas:canvas,job:function(){return currentId;},message:message
@@ -477,6 +482,14 @@
       input.className = isBody ? "mail-body" : "mail-subject"; input.rows = isBody ? 12 : 2;
       auxiliary[key] = input;
     });
+    nativeTemplate = model.nativeTemplate || (project.replace("-","")==="FTIR"?"legacy":null);
+    mailCapture = null;
+    if(project.replace("-","")==="FTIR"){
+      element("p",mail,"FTIR 기본 양식에서는 메일 본문 아래에 최종 PPT의 첫 번째 결과 장표가 자동 포함됩니다. 본문·서명 이미지는 추가로 3장까지 넣을 수 있습니다. 결과 장표를 모두 삭제하면 캡처도 제외됩니다.").className="muted";
+      mailCapture=element("img",mail);mailCapture.alt="메일에 포함될 FT-IR 결과 장표";mailCapture.style.cssText="display:block;max-width:100%;width:800px;height:auto";
+      mailCapture.onerror=function(){mailCapture.style.display="none";};
+      mailCapture.onload=function(){mailCapture.style.display="block";};
+    }
     mailEditor = new window.RistMailEditor({host:mail,body:auxiliary.email_body,before:auxiliary.email_subject.parentNode,
       value:model.deliveryEmail,changed:changed,requestNumber:function(){return inputs.requestNumber.value;},
       subject:auxiliary.email_subject,experiment:project.replace("-",""),
@@ -503,6 +516,7 @@
         rows:section.rows && section.rows.map(function (row) { return row.map(function (e) { return e.value; }); })});
     });
     Object.keys(auxiliary).forEach(function (key) { result.auxiliary[key] = auxiliary[key].value; });
+    if(nativeTemplate)result.nativeTemplate=nativeTemplate;
     if(mailEditor) result.deliveryEmail = mailEditor.value();
     if(pptxPassword) result.pptxProtection = pptxPassword.value();
     result.pageEdits = {hidden:pageEdits.hidden.slice(),order:(pageEdits.order||[]).slice(),added:pageFields.map(function (item) {
@@ -513,6 +527,7 @@
   }
   function refreshPreview() {
     var seq = ++layoutSequence, id = currentId, savedStructure = structure(JSON.parse(saved).pageEdits);
+    if(mailCapture)mailCapture.src=url(id,"/mail-capture");
     layoutReady = false; pageAvailability(); direct.loading();
     if(pptTemplates)pptTemplates.lock(true);
     if(canvas)canvas.loading();

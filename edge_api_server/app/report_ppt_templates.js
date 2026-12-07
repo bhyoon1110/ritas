@@ -152,7 +152,7 @@
       if(apply.disabled||!loaded)return;
       var result=currentPlan();
       if(result.native&&!result.error){
-        if(options.applyNative(loaded.nativeTemplate)!==false)message("기본 제공 양식을 적용했습니다. 미리보기에 반영되며, 최종 저장 전 자유편집의 실행취소로 되돌릴 수 있습니다.");
+        if(options.applyNative(loaded.nativeTemplate)!==false)message(options.nativeMessage||"기본 제공 양식을 적용했습니다. 미리보기에 반영되며, 최종 저장 전 자유편집의 실행취소로 되돌릴 수 있습니다.");
         return;
       }
       if(result.error||!result.objects){render();return;}
@@ -179,7 +179,7 @@
     function isExternal(){return !!(loaded&&loaded.version===2&&sourceDocument);}
     function isBuiltin(){return !!(loaded&&loaded.version===3);}
     function currentPlan(){
-      if(isBuiltin())return {native:true,error:options.experiment!=="XRD"||loaded.experiment!=="XRD"||loaded.nativeTemplate!=="2026-10-29"||!options.applyNative?"현재 화면에서 지원하지 않는 기본 양식입니다.":options.nativeError?options.nativeError():""};
+      if(isBuiltin())return {native:true,error:(loaded.experiment!==options.experiment||!((loaded.experiment==="XRD"&&loaded.nativeTemplate==="2026-10-29")||(loaded.experiment==="FTIR"&&loaded.nativeTemplate==="ftir-compact-20261208")))||!options.applyNative?"현재 화면에서 지원하지 않는 기본 양식입니다.":options.nativeError?options.nativeError():""};
       return isExternal()?externalPlan(loaded,sourceDocument,options.layout(),options.experiment):plan(loaded,options.layout(),options.experiment);
     }
     function reportPage(){return ((options.layout()||{}).pages||[]).filter(function(p){return p.id===targetPage.value;})[0];}
@@ -276,7 +276,7 @@
       var result=loaded&&ready?currentPlan():null;
       apply.disabled=busy||bindingDirty||!result||!!result.error||!(result.native||result.objects);
       summary.textContent=!ready?"미리보기 반영이 완료되면 저장·적용할 수 있습니다.":!result?"템플릿을 선택하면 적용 범위를 확인할 수 있습니다.":
-        result.error||(result.native?"기본 제공 · 2026-10-29 양식으로 배치·글자·표 서식을 복원하고 외부 양식 배경을 제거합니다. 현재 내용·그래프·추가 개체·페이지 구성은 유지합니다. 기본 양식은 덮어쓰기·삭제할 수 없습니다.":
+        result.error||(result.native?(loaded.experiment==="FTIR"?"기본 제공 · 표지 + 결과(최대 4개 그래프/장). 배치와 서식을 복원하며 현재 내용과 추가 개체는 유지합니다.":"기본 제공 · 2026-10-29 양식으로 배치·글자·표 서식을 복원하고 외부 양식 배경을 제거합니다. 현재 내용·그래프·추가 개체·페이지 구성은 유지합니다. 기본 양식은 덮어쓰기·삭제할 수 없습니다."):
         result.pages+"개 페이지 · "+result.objects+"개 개체에 적용 / 현재 보고서의 미대응 페이지 "+result.skipped+"개 / 템플릿의 미사용 페이지 "+result.unused+"개"+(result.cellsSkipped?" / 없는 표 셀 "+result.cellsSkipped+"개 제외":"")+(isExternal()?". 같은 구성의 페이지에 연결을 재사용합니다.":". 같은 구성의 페이지는 순서대로 대응합니다.")+(bindingDirty?" 변경한 연결을 저장한 뒤 적용하세요.":""));
     }
     function request(tail,method,body,done){

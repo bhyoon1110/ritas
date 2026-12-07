@@ -172,7 +172,8 @@ def preview_generated_report(request: Request, report_id: str) -> HTMLResponse:
     report, project = _report_for_request(request, report_id)
     if project not in {"FTIR", "RAMAN"}:
         raise ApiException(404, "REPORT_PREVIEW_NOT_FOUND", "이 보고서는 페이지 미리보기를 지원하지 않습니다.")
-    return spectrum_preview_response(_package_path(_settings(request), report))
+    package = _package_path(_settings(request), report)
+    return spectrum_preview_response(package, package.parent / "preview/report.html")
 
 
 @router.get("/api/v1/reports/{report_id}/package", tags=["reports"])

@@ -289,15 +289,20 @@ def build_ftir_graph_exports(report_dir: Path, *, raw_series: list, figure: dict
         (report_dir / filename).write_text(content, encoding="utf-8")
 
 
-def spectrum_preview_response(package: Path) -> HTMLResponse:
+def spectrum_preview_response(package: Path, preview_file: Path | None = None) -> HTMLResponse:
     if not package.is_file():
         raise ApiException(410, "REPORT_PACKAGE_EXPIRED", "보고서 파일이 만료되었습니다.")
     try:
-        with zipfile.ZipFile(package) as archive:
-            info = archive.getinfo("report.html")
-            if info.file_size > MAX_VIEWER_BYTES:
+        if preview_file is not None and preview_file.is_file():
+            if preview_file.stat().st_size > MAX_VIEWER_BYTES:
                 raise ApiException(413, "REPORT_PREVIEW_TOO_LARGE", "미리보기 크기가 제한을 초과했습니다.")
-            content = archive.read(info).decode("utf-8")
+            content = preview_file.read_text(encoding="utf-8")
+        else:
+            with zipfile.ZipFile(package) as archive:
+                info = archive.getinfo("report.html")
+                if info.file_size > MAX_VIEWER_BYTES:
+                    raise ApiException(413, "REPORT_PREVIEW_TOO_LARGE", "미리보기 크기가 제한을 초과했습니다.")
+                content = archive.read(info).decode("utf-8")
     except (KeyError, zipfile.BadZipFile, UnicodeDecodeError) as exc:
         raise ApiException(404, "REPORT_PREVIEW_NOT_FOUND", "미리보기를 찾을 수 없습니다. 보고서를 다시 생성하세요.") from exc
     if VIEWER_MARKER not in content:

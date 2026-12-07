@@ -29,19 +29,26 @@ BUILTIN_XRD = dict(id=BUILTIN_XRD_ID, builtin=True, default=True, readOnly=True,
                                 experiment='XRD', nativeTemplate='2026-10-29'))
 
 
+BUILTIN_FTIR_ID = "builtin-ftir-20261208"
+BUILTIN_FTIR = dict(id=BUILTIN_FTIR_ID, builtin=True, default=True, readOnly=True,
+    content=dict(version=3, name="FTIR 기본 양식 · 표지와 분석 결과", experiment="FTIR", nativeTemplate="ftir-compact-20261208"))
+BUILTINS = {BUILTIN_XRD_ID: BUILTIN_XRD, BUILTIN_FTIR_ID: BUILTIN_FTIR}
+
 def builtin_for(request, template_id=BUILTIN_XRD_ID):
     from .auth import require_context
     context = require_context(request)
-    if template_id == BUILTIN_XRD_ID and (context.is_admin or 'XRD' in context.projects):
-        return BUILTIN_XRD
+    item = BUILTINS.get(template_id)
+    if item and (context.is_admin or item['content']['experiment'] in context.projects):
+        return item
     return None
 
 
 def with_builtins(request, result):
-    item = builtin_for(request)
-    if item:
-        result['items'].append(dict(id=item['id'], name=item['content']['name'],
-                                    experiment='XRD', builtin=True, default=True, readOnly=True))
+    for template_id in BUILTINS:
+        item = builtin_for(request, template_id)
+        if item:
+            result['items'].append(dict(id=item['id'], name=item['content']['name'],
+                experiment=item['content']['experiment'], builtin=True, default=True, readOnly=True))
     return result
 
 
@@ -242,8 +249,8 @@ def mutate(path, method, value, template_id):
 async def change_template(request: Request):
     path = path_for(request)
     origin_check(request)
-    if request.path_params.get('template_id') == BUILTIN_XRD_ID:
-        if not builtin_for(request):
+    if request.path_params.get('template_id') in BUILTINS:
+        if not builtin_for(request, request.path_params['template_id']):
             raise ApiException(404, 'PPT_TEMPLATE_NOT_FOUND', '템플릿을 찾지 못했습니다.')
         raise ApiException(403, 'PPT_TEMPLATE_READ_ONLY', '기본 제공 양식은 변경하거나 삭제할 수 없습니다. 현재 서식을 새 템플릿으로 저장하세요.')
     data = bytearray()
