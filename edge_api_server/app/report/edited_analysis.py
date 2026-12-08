@@ -250,6 +250,9 @@ def analysis_preview(document) -> dict[str, Any]:
     if document.traceability.get("ftirLinkedInterpretations"):
         from .ftir_interpretation import section_id
         ids = {section_id(f) for f in document.figures} | {"interpretation"}
+        from .ftir_integrated import MODE, group_sections
+        if document.traceability.get("ftirLinkedInterpretations") == MODE:
+            ids = {sid for _, sid in group_sections(document)}
         sections = [s for s in document.sections if
                     (s.section_id in ids or (s in sections and s.source == "user"))
                     and any(t.strip() for t in s.paragraphs + s.bullets)]

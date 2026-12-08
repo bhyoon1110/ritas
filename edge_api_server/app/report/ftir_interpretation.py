@@ -31,7 +31,7 @@ def fallback_text(spec):
     return "피크 위치 근거가 충분하지 않습니다. 스펙트럼과 측정 조건을 검토해 주세요."
 
 
-def prepare(document, builder, job, graphs, single_spec):
+def graph_specs(document, builder, job, graphs, single_spec):
     work = []
     for index, figure in enumerate(document.figures):
         spec = single_spec
@@ -41,9 +41,15 @@ def prepare(document, builder, job, graphs, single_spec):
             spec = builder.llm_slots(job, items)
             if spec:
                 spec = edited_graph_spec(spec, payload, job["experiment_code"])
-        fallback = fallback_text(spec)
-        document.sections.append(ReportSection(section_id(figure), figure.title + " · 해석", paragraphs=[fallback]))
         work.append((figure, spec))
+    return work
+
+
+def prepare(document, builder, job, graphs, single_spec):
+    """Retained for the graph-local layout saved by the previous report version."""
+    work = graph_specs(document, builder, job, graphs, single_spec)
+    for figure, spec in work:
+        document.sections.append(ReportSection(section_id(figure), figure.title + " · 해석", paragraphs=[fallback_text(spec)]))
     common = document.section("interpretation")
     if common:
         common.heading = "공통 결론"

@@ -501,7 +501,7 @@ def build_preview_report_package(
             document.figures = [ReportFigure("current-graph", "현재 그래프 화면", str(image_path))]
         linked_work = None
         if _is_ftir_experiment(experiment_code):
-            from .report.ftir_interpretation import prepare
+            from .report.ftir_integrated import prepare
             linked_work = prepare(document, builder, job, graphs, spec)
         if spec is not None and settings is not None:
             _emit_progress(progress, "llm", 58, "편집된 피크와 주석으로 로컬 AI 해석과 안내 메일을 생성하는 중입니다.")
@@ -515,8 +515,8 @@ def build_preview_report_package(
             )
             try:
                 if linked_work is not None:
-                    from .report.ftir_interpretation import annotate_graphs
-                    annotate_graphs(document, linked_work, spec, settings, llm_client,
+                    from .report.ftir_integrated import annotate_groups
+                    annotate_groups(document, linked_work, settings, llm_client,
                                     processed_dir, job_root / "logs", annotator.annotate, progress)
                 else:
                     slots = annotator.annotate(

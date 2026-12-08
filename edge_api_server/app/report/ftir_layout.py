@@ -40,6 +40,14 @@ def _text(section):
 
 def result_pages(document):
     from .ftir_compact import _lines
+    from .ftir_integrated import MODE, group_sections
+    from .ftir_interpretation import FLAG
+    if document.traceability.get(FLAG) == MODE:
+        for group, sid in group_sections(document):
+            lines = _lines(_text(document.section(sid)), 12)
+            for offset in range(0, len(lines), 25):
+                yield group, [dict(sid=sid, heading=[], body=lines[offset:offset+25], row=0, integrated=True)]
+        return
     figures = list(document.figures)
     for start in range(0, len(figures), 4):
         group = figures[start:start+4]
@@ -102,12 +110,18 @@ def payloads(document):
             media.append((name,path))
             shapes.append(f'<p:pic><p:nvPicPr><p:cNvPr id="{20+index}" name="{escape(figure.title,quote=True)}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
         for index, block in enumerate(blocks):
+            name = "FTIR interpretation "+str(index)
+            if block.get('integrated'):
+                shapes.append(r._pptx_shape(301+index*2,name,x=RIGHT_X,y=950000,cx=RIGHT_W,
+                    cy=HEIGHT,text=block['body'],font_size=1250,color="243B53",fill="F5F8FA",line="D6E1E6",
+                    inset=150000,anchor="ctr",space_after_pts=0,line_spacing_pct=112000))
+                bindings[name] = block['sid']
+                continue
             y = 950000+block['row']*LINE_HEIGHT
             heading_h = len(block['heading'])*LINE_HEIGHT
             shapes.append(r._pptx_shape(300+index*2,"Interpretation heading "+str(index),
                 x=RIGHT_X,y=y,cx=RIGHT_W,cy=heading_h,text=block['heading'],
                 font_size=1050,color="176477",inset=0,space_after_pts=0,line_spacing_pct=105000))
-            name = "FTIR interpretation "+str(index)
             shapes.append(r._pptx_shape(301+index*2,name,x=RIGHT_X,y=y+heading_h,cx=RIGHT_W,
                 cy=max(LINE_HEIGHT,len(block['body'])*LINE_HEIGHT),text=block['body'],
                 font_size=1050,color="243B53",inset=0,space_after_pts=0,line_spacing_pct=105000))
