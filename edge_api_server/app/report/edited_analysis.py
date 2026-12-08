@@ -247,6 +247,12 @@ def edited_graph_spec(spec: LlmSlotSpec, payload: dict, experiment_code: str) ->
 
 def analysis_preview(document) -> dict[str, Any]:
     sections = [s for s in document.sections if s.section_id in {"summary", "key_findings", "interpretation", "qc_notes"}]
+    if document.traceability.get("ftirLinkedInterpretations"):
+        from .ftir_interpretation import section_id
+        ids = {section_id(f) for f in document.figures} | {"interpretation"}
+        sections = [s for s in document.sections if
+                    (s.section_id in ids or (s in sections and s.source == "user"))
+                    and any(t.strip() for t in s.paragraphs + s.bullets)]
     generated = sum(section.source == "llm" for section in sections)
     tables = [s for s in document.sections if s.section_id in {"raman_peaks", "raman_ratios"}
               or s.section_id.endswith(("-raman_peaks", "-raman_ratios"))]

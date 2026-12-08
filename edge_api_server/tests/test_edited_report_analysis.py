@@ -183,29 +183,32 @@ def test_llm_request_to_ppt_and_html_preview(tmp_path, monkeypatch, failure, exp
         figure_image=preview_report.decode_figure_image(TINY_PNG_DATA_URL), settings=settings)
     try:
         assert captured
-        assert len(captured) == (1 if failure else 2)
+        assert len(captured) == (1 if failure or experiment == "FT-IR" else 2)
         prompt = captured[0]["messages"][-1]["content"]
         assert "DELETED" not in prompt and "STALE FIGURE" not in prompt
         assert '"position_cm-1":1700.0' in prompt and '"included_peak_ids":["p1"]' in prompt
         with zipfile.ZipFile(package) as archive:
-            html = archive.read("report.html").decode()
+            read = (lambda name: (root / "job/report" / name).read_bytes()) if experiment == "FT-IR" else archive.read
+            html = read("report.html").decode()
             assert "분석 결과" in html and "로컬 AI" in html
             if failure:
                 assert "로컬 AI 해석 미생성 · 규칙 기반 요약" in html
                 assert "MOCK_PRIVATE_LLM_FAILURE_503" not in html
             else:
-                email = archive.read("email_body.md").decode()
-                assert email_body in email and experiment in email
+                email = read("email_body.md").decode()
+                expected_mail = "의뢰하신 FT-IR 분석 결과를 송부합니다." if experiment == "FT-IR" else email_body
+                assert expected_mail in email and experiment in email
                 from app.report.editable import document_from_dict, editor_document
                 document = document_from_dict(json.loads((root / "job/report/report.json").read_text()),
                                               image_path=root / "job/report/current_graph.png")
-                assert editor_document(document)["auxiliary"]["email_body"] == email_body
+                assert expected_mail in editor_document(document)["auxiliary"]["email_body"]
                 assert "로컬 AI 해석 · 분석자 검토 필요" in html
                 assert "사용자 메모의 산화 가능성은 추가 검토" in html
                 from io import BytesIO
                 with zipfile.ZipFile(BytesIO(archive.read("report.pptx"))) as ppt:
-                    text = "".join(ppt.read(name).decode() for name in ppt.namelist() if name.startswith("ppt/slides/slide") and name.endswith(".xml"))
-                assert "사용자 메모의 산화 가능성은 추가 검토" in text
+                    from xml.etree import ElementTree as ET
+                    text = "".join("".join(ET.fromstring(ppt.read(name)).itertext()) for name in ppt.namelist() if name.startswith("ppt/slides/slide") and name.endswith(".xml"))
+                assert "사용자메모의산화가능성은추가검토" in "".join(text.split())
     finally:
         preview_report.cleanup_preview_report(root)
 

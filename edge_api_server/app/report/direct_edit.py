@@ -73,6 +73,8 @@ def edit_pages(document, pptx_path):
                 bindings["Table explanation"] = body_refs(document, sid)
             if kind == "ftir-results":
                 bindings["FTIR interpretation"] = body_refs(document, sid)
+                bindings.update({name: body_refs(document, section_id)
+                                 for name, section_id in meta.get("interpretationBindings", {}).items()})
             if kind == "image":
                 bindings["Caption card"] = body_refs(document, sid)
             if kind == "added":

@@ -20,7 +20,12 @@ const port=new Promise((resolve,reject)=>{let text='';server.stdout.on('data',d=
    // Compatibility scripts and restored workspace initialize asynchronously.
    await page.waitForFunction(()=>document.getElementById('sw-step-2')&&!document.getElementById('sw-step-2').disabled);
    await page.locator('#ftir-file-input').setInputFiles({name:'sample.dpt',mimeType:'text/plain',buffer:raw});
-   await page.locator('#sw-step-2').click();await page.locator('#sw-save-graph').click();await page.locator('.sw-card').waitFor();await page.locator('#sw-next').click();console.log('Generating report', {legacy});
+   await page.locator('#sw-step-2').click();
+   for(let i=1;i<=3;i++){
+    await page.locator('#sw-graph-name').fill('시험 그래프 '+i);await page.locator(i===1?'#sw-save-graph':'#sw-save-copy').click();
+    await page.waitForFunction(n=>document.querySelectorAll('.sw-card').length===n&&!document.getElementById('sw-save-graph').disabled,i);
+   }
+   await page.locator('#sw-next').click();console.log('Generating report', {legacy});
    const frame=page.frameLocator('#sw-report-editor');await frame.locator('#edit-page').waitFor();
    const ready=()=>page.waitForFunction(()=>{const f=document.getElementById('sw-report-editor'),d=f&&f.contentDocument,img=d&&d.querySelector('img[alt="메일에 포함될 FT-IR 결과 장표"]');return img&&img.naturalWidth>0&&d.getElementById('slide-image').naturalWidth>0&&!d.getElementById('page-add').disabled;});
    await ready();console.log('Initial preview ready', {legacy});
@@ -28,10 +33,15 @@ const port=new Promise((resolve,reject)=>{let text='';server.stdout.on('data',d=
    const old=await base();const layout=await (await page.request.get(origin+old+'/edit-layout')).json();assert.equal(layout.pages.length,2);
    const data=await (await page.request.get(origin+old+'/editor-data')).json();assert.equal(data.document.nativeTemplate,'ftir-compact-20261208');assert(data.document.auxiliary.email_body.length<180);
    const capture=frame.locator('img[alt="메일에 포함될 FT-IR 결과 장표"]');assert((await capture.evaluate(e=>e.naturalWidth))<=1280);
-   await frame.getByLabel('보고서 제목',{exact:true}).fill('검토 완료 FTIR');
+   await frame.locator('#edit-page').selectOption('1');
+   await frame.getByRole('button',{name:'PPT 편집 · 시험 그래프 2 · 해석 · 문단 1',exact:true}).click();
+   await frame.getByLabel('PPT 수정 · 시험 그래프 2 · 해석 · 문단 1',{exact:true}).fill('두 번째 그래프만 검토 완료했습니다.');
    await page.waitForFunction(old=>document.getElementById('sw-report-editor').contentWindow.location.pathname.replace(/\/edit$/,'')!==old,old);await ready();
    const current=await base();assert((await capture.getAttribute('src')).includes(current));
-   const revision=await (await page.request.get(origin+current+'/editor-data')).json();assert.equal(revision.document.title,'검토 완료 FTIR');
+   const revision=await (await page.request.get(origin+current+'/editor-data')).json();
+   const texts=revision.document.sections.filter(s=>s.sectionId.indexOf('ftir-interpretation-')===0);
+   assert.equal(texts.length,3);assert.equal(texts[1].paragraphs[0],'두 번째 그래프만 검토 완료했습니다.');
+   assert(!texts[0].paragraphs[0].includes('두 번째'));assert(!texts[2].paragraphs[0].includes('두 번째'));
    assert.equal((await page.request.get(origin+current+'/preview')).status(),200);
    const response=await page.request.get(origin+current+'/download');assert.equal(response.status(),200);
    const zip=path.join(output,legacy?'legacy.zip':'desktop.zip');fs.writeFileSync(zip,await response.body());

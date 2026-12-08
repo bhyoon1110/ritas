@@ -66,6 +66,10 @@ def _lines(text, units=12):
 
 
 def payloads(document):
+    from .ftir_interpretation import FLAG
+    if document.traceability.get(FLAG):
+        from .ftir_layout import payloads as linked_payloads
+        return linked_payloads(document)
     from reportlab.lib.utils import ImageReader
     from . import renderers as r
     from html import escape

@@ -497,6 +497,12 @@ def build_preview_report_package(
             document.traceability = dict(traceability, graphTitles=[g["title"] for g in graphs])
         if spec is not None:
             document.ensure_auxiliary_texts(spec.fallback)
+        if not graphs:
+            document.figures = [ReportFigure("current-graph", "현재 그래프 화면", str(image_path))]
+        linked_work = None
+        if _is_ftir_experiment(experiment_code):
+            from .report.ftir_interpretation import prepare
+            linked_work = prepare(document, builder, job, graphs, spec)
         if spec is not None and settings is not None:
             _emit_progress(progress, "llm", 58, "편집된 피크와 주석으로 로컬 AI 해석과 안내 메일을 생성하는 중입니다.")
             llm_client = LocalLlmClient(
@@ -508,30 +514,21 @@ def build_preview_report_package(
                 settings.llm_validate_model,
             )
             try:
-                slots = annotator.annotate(
-                    settings,
-                    llm_client,
-                    spec,
-                    processed_dir=processed_dir,
-                    logs_dir=job_root / "logs",
-                )
-                document.apply_llm_slots(slots)
-                document.llm_used = True
+                if linked_work is not None:
+                    from .report.ftir_interpretation import annotate_graphs
+                    annotate_graphs(document, linked_work, spec, settings, llm_client,
+                                    processed_dir, job_root / "logs", annotator.annotate, progress)
+                else:
+                    slots = annotator.annotate(
+                        settings, llm_client, spec, processed_dir=processed_dir, logs_dir=job_root / "logs")
+                    document.apply_llm_slots(slots)
+                    document.llm_used = True
             except LlmError as exc:
                 document.llm_error = f"{exc.code}: {exc.message}"
             finally:
                 llm_client.close()
         else:
             _emit_progress(progress, "llm", 58, "규칙 기반 문안을 적용하는 중입니다.")
-        if not graphs:
-            document.figures = [
-                ReportFigure(
-                    figure_id="current-graph",
-                    title="현재 그래프 화면",
-                    path=str(image_path),
-                )
-            ]
-
         if _is_ftir_experiment(experiment_code):
             from .report.ftir_compact import initialize
             initialize(document)
