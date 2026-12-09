@@ -122,7 +122,11 @@ def test_upload_and_revision_preserve_images_and_final_pdf(prepared, endpoint):
     model=h.client.get(url+'/editor-data').json()['document']
     assert model['canvasEdits']==edits['canvasEdits']
     with ZipFile(BytesIO(h.client.get(result['downloadUrl']).content)) as package:
-        assert package.read('report.pdf')==package.read('report-from-pptx.pdf')
+        if h.kind == 'ftir':
+            assert (job.tmp_root/'job/report/report.pdf').read_bytes()==(job.tmp_root/'job/report/report-from-pptx.pdf').read_bytes()
+            assert set(package.namelist()) == {'report.pptx','ftir-edited.html','raw_data.xlsx'}
+        else:
+            assert package.read('report.pdf')==package.read('report-from-pptx.pdf')
         assert not any('editor-assets' in name for name in package.namelist())
     assert h.job.package_path.read_bytes()==before
     # Backward-compatible text-only clients cannot erase the canvas work.

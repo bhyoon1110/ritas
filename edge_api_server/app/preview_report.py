@@ -532,6 +532,9 @@ def build_preview_report_package(
         if _is_ftir_experiment(experiment_code):
             from .report.ftir_compact import initialize
             initialize(document)
+        elif document.section("raman_samples") is not None:
+            from .report.raman_template import initialize
+            initialize(document, analysis_payload)
 
         _emit_progress(progress, "raw", 72, "raw 데이터를 엑셀로 정리하는 중입니다.")
         atomic_write_json(report_dir / "report.json", document.to_dict())

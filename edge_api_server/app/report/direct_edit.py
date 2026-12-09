@@ -80,7 +80,15 @@ def edit_pages(document, pptx_path):
             if kind == "added":
                 bindings["Slide title"] = ["page/" + meta["pageId"] + "/title"]
                 bindings["Content text"] = ["page/" + meta["pageId"] + "/body"]
+            bindings.update(meta.get("bindings", {}))
             regions = []
+            for frame in root.findall("p:cSld/p:spTree/p:graphicFrame", NS):
+                name = frame.find("p:nvGraphicFramePr/p:cNvPr", NS).get("name")
+                rows = meta.get("tables", {}).get(name, [])
+                for row, col, cell, (x,y,w,h) in pptx_tables.cells(frame):
+                    if 0 < row <= len(rows) and col < len(rows[row-1]) and rows[row-1][col]:
+                        regions.append(dict(refs=rows[row-1][col],cell=True,x=x/width,y=y/height,w=w/width,h=h/height,
+                                            empty=not pptx_tables.text(cell).strip()))
             def cell_refs(row, col):
                 rows, cols = meta.get("rows", []), meta.get("columns", [])
                 if row >= len(rows) or col >= len(cols):
@@ -126,7 +134,7 @@ def edit_pages(document, pptx_path):
             pages.append({"id": payload["pageId"], "title": title, "regions": regions,
                           "legacyTableLayout": bool(payload.get("legacyTableLayout")),
                           # Use the actual archive, including older shape-based reports.
-                          "objects": [item for _, item in objects({"xml": ET.tostring(root, encoding="unicode")})[1]]})
+                          "objects": [item for _, item in objects({"xml": ET.tostring(root, encoding="unicode"), "size": (width, height)})[1]]})
     from .template_styles import layout_key
     for page, payload in zip(pages, payloads):
         meta = payload.get('editing', {})

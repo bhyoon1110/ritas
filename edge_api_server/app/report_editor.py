@@ -95,7 +95,13 @@ def _load_document(job):
 def _validate_changes(changes, document):
     values = changes.model_dump()
     from .report.ftir_compact import VERSION
-    if values.get("nativeTemplate") is not None and (values["nativeTemplate"] not in {VERSION, "legacy"} or not (reports._is_ftir_experiment(document.experiment_code) or document.section("functional_groups"))):
+    from .report.raman_template import VERSION as RAMAN_VERSION
+    allowed_templates = set()
+    if reports._is_ftir_experiment(document.experiment_code) or document.section("functional_groups"):
+        allowed_templates = {VERSION, "legacy"}
+    elif document.section("raman_samples") is not None:
+        allowed_templates = {RAMAN_VERSION, "legacy"}
+    if values.get("nativeTemplate") is not None and values["nativeTemplate"] not in allowed_templates:
         raise ValueError("이 실험에서 사용할 수 없는 기본 양식입니다.")
     from .report.pptx_protection import validate_protection
     values['pptxProtection'] = validate_protection(values['pptxProtection'] if values['pptxProtection'] is not None else document.pptx_protection)

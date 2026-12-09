@@ -32,7 +32,10 @@ BUILTIN_XRD = dict(id=BUILTIN_XRD_ID, builtin=True, default=True, readOnly=True,
 BUILTIN_FTIR_ID = "builtin-ftir-20261208"
 BUILTIN_FTIR = dict(id=BUILTIN_FTIR_ID, builtin=True, default=True, readOnly=True,
     content=dict(version=3, name="FTIR 기본 양식 · 표지와 분석 결과", experiment="FTIR", nativeTemplate="ftir-compact-20261208"))
-BUILTINS = {BUILTIN_XRD_ID: BUILTIN_XRD, BUILTIN_FTIR_ID: BUILTIN_FTIR}
+BUILTIN_RAMAN_ID = "builtin-raman-20261209"
+BUILTIN_RAMAN = dict(id=BUILTIN_RAMAN_ID, builtin=True, default=True, readOnly=True,
+    content=dict(version=3, name="Raman 기본 양식 · 의뢰정보와 스펙트럼", experiment="RAMAN", nativeTemplate="raman-a4-20261209"))
+BUILTINS = {BUILTIN_XRD_ID: BUILTIN_XRD, BUILTIN_FTIR_ID: BUILTIN_FTIR, BUILTIN_RAMAN_ID: BUILTIN_RAMAN}
 
 def builtin_for(request, template_id=BUILTIN_XRD_ID):
     from .auth import require_context

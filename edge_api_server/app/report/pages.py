@@ -57,6 +57,10 @@ def compose(document, base):
             payload.update(xml=renderers._pptx_added_slide(document, item["title"], lines, font),
                            rels=renderers._pptx_slide_rels(), media=[],
                            editing={"kind": "added", "pageId": item["id"]})
+            from .raman_template import enabled, added_page
+            if enabled(document):
+                payload.update(added_page(document, item["title"], lines, font))
+                payload["editing"]["pageId"] = item["id"]
         anchor = next((i for i, page in enumerate(slides) if page["pageId"] == item["after"]), len(slides) - 1)
         slides.insert(anchor + 1, payload)
     order = edits.get("order") or []

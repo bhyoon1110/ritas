@@ -1197,13 +1197,16 @@ def render_pdf(
 def render_pptx(document: ReportDocument, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     slides = _pptx_slide_payloads(document)
-    posco_layout = load_posco_layout(PPTX_SLIDE_W, PPTX_SLIDE_H) if uses_posco_template(document.experiment_code) else None
+    from .raman_template import enabled as raman_template_enabled
+    custom = raman_template_enabled(document)
+    size = slides[0].get("size", (PPTX_SLIDE_W, PPTX_SLIDE_H))
+    posco_layout = load_posco_layout(*size) if uses_posco_template(document.experiment_code) and not custom else None
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", _pptx_content_types(len(slides)))
         archive.writestr("_rels/.rels", _pptx_root_rels())
         archive.writestr("docProps/core.xml", _pptx_core_properties(document))
         archive.writestr("docProps/app.xml", _pptx_app_properties(len(slides)))
-        archive.writestr("ppt/presentation.xml", _pptx_presentation(len(slides)))
+        archive.writestr("ppt/presentation.xml", _pptx_presentation(len(slides), size=size))
         archive.writestr("ppt/_rels/presentation.xml.rels", _pptx_presentation_rels(len(slides)))
         archive.writestr("ppt/theme/theme1.xml", _pptx_theme())
         archive.writestr("ppt/slideMasters/slideMaster1.xml", _pptx_empty_master())
@@ -1213,11 +1216,14 @@ def render_pptx(document: ReportDocument, path: Path) -> None:
         if posco_layout:
             for name, data in posco_layout[1].items():
                 archive.writestr(f"ppt/media/{name}", data)
+        written_media = set()
         for idx, slide in enumerate(slides, start=1):
             archive.writestr(f"ppt/slides/slide{idx}.xml", slide["xml"])
             archive.writestr(f"ppt/slides/_rels/slide{idx}.xml.rels", slide["rels"])
             for media_name, media_path in slide.get("media", []):
-                archive.write(media_path, f"ppt/media/{media_name}")
+                if media_name not in written_media:
+                    archive.write(media_path, f"ppt/media/{media_name}")
+                    written_media.add(media_name)
 
 
 def _raman_common_conditions(document: ReportDocument) -> ReportSection | None:
@@ -1241,6 +1247,9 @@ def _pptx_base_slide_payloads(document: ReportDocument) -> list[dict[str, object
     from .ftir_compact import enabled, payloads
     if enabled(document):
         return payloads(document)
+    from .raman_template import enabled as raman_enabled, payloads as raman_payloads
+    if raman_enabled(document):
+        return raman_payloads(document)
     slides: list[dict[str, object]] = [_pptx_title_payload(document)]
     if uses_posco_template(document.experiment_code):
         slides.append({"xml": _pptx_traceability_slide(document), "rels": _pptx_slide_rels(),
@@ -2441,13 +2450,13 @@ def _pptx_app_properties(slide_count: int) -> str:
 </Properties>"""
 
 
-def _pptx_presentation(slide_count: int) -> str:
+def _pptx_presentation(slide_count: int, *, size=(PPTX_SLIDE_W, PPTX_SLIDE_H)) -> str:
     slide_ids = "".join(f'<p:sldId id="{255 + i}" r:id="rId{i}"/>' for i in range(1, slide_count + 1))
     return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
   <p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId{slide_count + 1}"/></p:sldMasterIdLst>
   <p:sldIdLst>{slide_ids}</p:sldIdLst>
-  <p:sldSz cx="{PPTX_SLIDE_W}" cy="{PPTX_SLIDE_H}" type="screen16x9"/>
+  <p:sldSz cx="{size[0]}" cy="{size[1]}" type="{'screen16x9' if size == (PPTX_SLIDE_W, PPTX_SLIDE_H) else 'custom'}"/>
   <p:notesSz cx="6858000" cy="9144000"/>
 </p:presentation>"""
 

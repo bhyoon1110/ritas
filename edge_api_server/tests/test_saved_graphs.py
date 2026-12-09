@@ -155,7 +155,7 @@ def test_multi_graph_packages_and_immutable_revision_keep_distinct_images(experi
             assert "비교 그래프 1" in html and "비교 그래프 2" in html
             assert "XMLHttpRequest" not in html and "contenteditable" not in html
             with zipfile.ZipFile(BytesIO(archive.read("report.pptx"))) as ppt:
-                media = [ppt.read(name) for name in ppt.namelist() if name.startswith("ppt/media/image") or name.startswith("ppt/media/ftir-result-")]
+                media = [ppt.read(name) for name in ppt.namelist() if name.startswith("ppt/media/")]
                 assert all(image in media for image in images)
     finally:
         for job_id in list(store._jobs): store.remove(job_id)

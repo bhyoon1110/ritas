@@ -84,9 +84,9 @@
     pptTemplates=new window.RistPptTemplates.Manager({host:templateHost,experiment:project.replace("-",""),
       layout:function(){return pptLayout;},state:function(){return canvas.value();},apply:function(edits){return canvas.applyStyles(edits);},
       upload:function(file,done){canvas.uploadTemplateBackground(file,done);},
-      nativeError:function(){return project.replace("-","")!=="FTIR"?"이 실험의 기본 양식이 아닙니다.":
-        nativeTemplate==="ftir-compact-20261208"?"":pageEdits.hidden.length||pageFields.length||(pageEdits.order||[]).length?"추가한 페이지와 자유편집을 유지하려면 현재 양식을 사용하세요. 새 기본 양식은 새 보고서 생성 시 자동 적용됩니다.":window.RistPptTemplates.nativeDefaultError(canvas.value(),nativeTemplate);},
-      nativeMessage:"FTIR 기본 양식을 반영합니다. 기존 보고서는 작업 이력에 유지됩니다.",
+      nativeError:function(){var kind=project.replace("-","");return kind!=="FTIR"&&kind!=="RAMAN"?"이 실험의 기본 양식이 아닙니다.":
+        nativeTemplate===(kind==="RAMAN"?"raman-a4-20261209":"ftir-compact-20261208")?"":pageEdits.hidden.length||pageFields.length||(pageEdits.order||[]).length?"추가한 페이지와 자유편집을 유지하려면 현재 양식을 사용하세요. 새 기본 양식은 새 보고서 생성 시 자동 적용됩니다.":window.RistPptTemplates.nativeDefaultError(canvas.value(),nativeTemplate);},
+      nativeMessage:project+" 기본 양식을 반영합니다. 기존 보고서는 작업 이력에 유지됩니다.",
       applyNative:function(value){return canvas.restoreNativeDefaults(value);}});
   }
   if(workflow && canvas && window.RistSavedGraphs) new window.RistSavedGraphs({
@@ -482,7 +482,7 @@
       input.className = isBody ? "mail-body" : "mail-subject"; input.rows = isBody ? 12 : 2;
       auxiliary[key] = input;
     });
-    nativeTemplate = model.nativeTemplate || (project.replace("-","")==="FTIR"?"legacy":null);
+    nativeTemplate = model.nativeTemplate || (project.replace("-","")==="FTIR"||project==="RAMAN"?"legacy":null);
     mailCapture = null;
     if(project.replace("-","")==="FTIR"){
       element("p",mail,"FTIR 기본 양식에서는 메일 본문 아래에 최종 PPT의 첫 번째 결과 장표가 자동 포함됩니다. 본문·서명 이미지는 추가로 3장까지 넣을 수 있습니다. 결과 장표를 모두 삭제하면 캡처도 제외됩니다.").className="muted";

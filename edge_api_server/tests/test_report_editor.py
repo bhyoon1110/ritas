@@ -259,9 +259,14 @@ def test_blank_fields_edit_revision_and_recipient_integrity(prepared, monkeypatc
             assert 'REQ-REVIEW' in texts
             if h.kind != 'ftir': assert 'LIMS-001' in texts
             if h.kind != 'ftir': assert '분석자가확인한피크' in ''.join(texts.split())
-            assert 'ppt/media/posco-banner.jpeg' in ppt.namelist()
-            assert 'ppt/media/rist-logo.png' in ppt.namelist()
-            assert 'Experiment banner title' in ppt.read('ppt/slides/slide1.xml').decode()
+            if h.kind == 'raman':
+                assert 'ppt/media/raman-asset-body.jpeg' in ppt.namelist()
+                assert 'ppt/media/raman-asset-logo.png' in ppt.namelist()
+                assert 'Template POSCO background' in ppt.read('ppt/slides/slide1.xml').decode()
+            else:
+                assert 'ppt/media/posco-banner.jpeg' in ppt.namelist()
+                assert 'ppt/media/rist-logo.png' in ppt.namelist()
+                assert 'Experiment banner title' in ppt.read('ppt/slides/slide1.xml').decode()
     revision_document = report_editor._load_document(h.store.get(revised['jobId']))
     assert revision_document.experiment_code == ('FT-IR' if h.kind == 'ftir' else 'RAMAN')
 
